@@ -11,6 +11,7 @@ import { formatearMoneda } from '../../utils/moneda';
 import { mensajeDeError } from '../../services/peticiones';
 import { usePagosActivos } from '../../services/pagosActivos';
 import { iconoCatalogo } from './iconosCatalogo';
+import DatosObraForm from './DatosObraForm';
 import { AZUL_TEXTO, CabeceraMarca, FondoLuz, SOMBRA_AZUL, Vidrio } from './cristal';
 import { CestaProvider, useCesta } from './CestaContext';
 import { cargarCatalogo, normalizar, type DatosCatalogo } from './catalogoDatos';
@@ -18,6 +19,9 @@ import {
   ETIQUETA_ACABADO,
   contactarCatalogo,
   enviarSolicitudCatalogo,
+  validarDatosObra,
+  DATOS_OBRA_VACIOS,
+  type DatosObra,
   enviarSolicitudPersonalizada,
   estimarCesta,
   listarPartidas,
@@ -1230,6 +1234,7 @@ function Presupuesto({
   const [est, setEst] = useState<Estimacion | null>(null);
   const [cargando, setCargando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [obra, setObra] = useState<DatosObra>(DATOS_OBRA_VACIOS);
   const [error, setError] = useState<string | null>(null);
 
   // El servidor calcula la estimación cada vez que cambia el pedido (esta app nunca envía precios)
@@ -1255,10 +1260,15 @@ function Presupuesto({
   }, [calcular]);
 
   const enviar = async () => {
+    const fallo = validarDatosObra(obra);
+    if (fallo !== null) {
+      setError(fallo);
+      return;
+    }
     setEnviando(true);
     setError(null);
     try {
-      await enviarSolicitudCatalogo(cesta);
+      await enviarSolicitudCatalogo(cesta, obra);
       onEnviado();
     } catch (e) {
       setError(mensajeDeError(e));
@@ -1326,6 +1336,7 @@ function Presupuesto({
                 );
               })}
             </View>
+            <DatosObraForm valor={obra} onCambio={setObra} />
             <View className="bg-actionTint rounded-2xl p-3 mt-4 flex-row gap-2 items-start">
               <Feather name="info" size={16} color={colors.action} style={{ marginTop: 2 }} />
               <Text className="text-ink text-[13px] flex-1">{AVISO_ESTIMACION}</Text>
@@ -1507,6 +1518,7 @@ function Personalizado({ onVolver, onEnviado }: { onVolver: () => void; onEnviad
   const [descripcion, setDescripcion] = useState('');
   const [superficie, setSuperficie] = useState('');
   const [plazo, setPlazo] = useState<PlazoProyecto | null>('sin_prisa');
+  const [obra, setObra] = useState<DatosObra>(DATOS_OBRA_VACIOS);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1521,9 +1533,14 @@ function Personalizado({ onVolver, onEnviado }: { onVolver: () => void; onEnviad
       setError('La superficie debe ser un número mayor que cero.');
       return;
     }
+    const fallo = validarDatosObra(obra);
+    if (fallo !== null) {
+      setError(fallo);
+      return;
+    }
     setEnviando(true);
     try {
-      await enviarSolicitudPersonalizada({ descripcion: descripcion.trim(), tipoTrabajo: tipo, superficie: m2, plazo });
+      await enviarSolicitudPersonalizada({ descripcion: descripcion.trim(), tipoTrabajo: tipo, superficie: m2, plazo, obra });
       onEnviado();
     } catch (e) {
       setError(mensajeDeError(e));
@@ -1571,6 +1588,8 @@ function Personalizado({ onVolver, onEnviado }: { onVolver: () => void; onEnviad
 
         <Text className="text-ink text-xs font-sansSemiBold mt-4 mb-2">¿Cuándo?</Text>
         <Chips opciones={PLAZOS} valor={plazo} onCambiar={setPlazo} />
+
+        <DatosObraForm valor={obra} onCambio={setObra} />
 
         <Pressable
           onPress={enviar}

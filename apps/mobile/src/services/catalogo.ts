@@ -130,11 +130,30 @@ export async function estimarCesta(lineas: LineaCesta[]): Promise<Estimacion> {
   return data as Estimacion;
 }
 
-export async function enviarSolicitudCatalogo(lineas: LineaCesta[]): Promise<string> {
+/** Datos de la obra (opcionales). Solo código postal y localidad: nunca la dirección exacta. */
+export type DatosObra = { cp: string; localidad: string; nota: string };
+export const DATOS_OBRA_VACIOS: DatosObra = { cp: '', localidad: '', nota: '' };
+
+/** Devuelve el texto de error si algo no es válido, o null si todo está bien (todo es opcional). */
+export function validarDatosObra(d: DatosObra): string | null {
+  if (d.cp.trim() !== '' && !/^\d{5}$/.test(d.cp.trim())) return 'El código postal debe tener 5 números.';
+  if (d.localidad.trim() !== '' && (d.localidad.trim().length < 2 || d.localidad.trim().length > 80)) return 'Escribe la localidad (entre 2 y 80 letras).';
+  if (d.nota.length > 300) return 'La nota admite hasta 300 caracteres.';
+  if (/\d{9,}/.test(d.nota.replace(/[\s.-]/g, ''))) return 'No pongas teléfonos ni números largos en la nota.';
+  return null;
+}
+const paramsObra = (d?: DatosObra) => ({
+  p_cp: d && d.cp.trim() !== '' ? d.cp.trim() : null,
+  p_localidad: d && d.localidad.trim() !== '' ? d.localidad.trim() : null,
+  p_nota_obra: d && d.nota.trim() !== '' ? d.nota.trim() : null,
+});
+
+export async function enviarSolicitudCatalogo(lineas: LineaCesta[], obra?: DatosObra): Promise<string> {
   const { data, error } = await supabase.rpc('catalogo_enviar_solicitud', {
     p_tipo: 'catalogo',
     p_modalidad: null,
     p_lineas: lineasParaServidor(lineas),
+    ...paramsObra(obra),
   });
   if (error) throw error;
   return data as string;
@@ -145,6 +164,7 @@ export async function enviarSolicitudPersonalizada(datos: {
   tipoTrabajo: TipoTrabajo | null;
   superficie: number | null;
   plazo: PlazoProyecto | null;
+  obra?: DatosObra;
 }): Promise<string> {
   const { data, error } = await supabase.rpc('catalogo_enviar_solicitud', {
     p_tipo: 'personalizado',
@@ -152,6 +172,7 @@ export async function enviarSolicitudPersonalizada(datos: {
     p_tipo_trabajo: datos.tipoTrabajo,
     p_superficie: datos.superficie,
     p_plazo: datos.plazo,
+    ...paramsObra(datos.obra),
   });
   if (error) throw error;
   return data as string;
@@ -216,6 +237,9 @@ export type SolicitudCatalogo = {
   total_alto: number | null;
   parcial: boolean;
   descripcion: string | null;
+  cp: string | null;
+  localidad: string | null;
+  nota_obra: string | null;
   creada: string;
   /** Precio final que Administración ha escrito a mano (nunca se calcula). */
   precio_final: number | null;

@@ -152,6 +152,16 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
                 <Text className="text-xs mb-2" style={{ color: '#2B4260' }}>
                   {e.ayuda}
                 </Text>
+                {(s.cp !== null || s.localidad !== null) && (
+                  <Text className="text-sm mb-1" style={{ color: '#0B1F35' }}>
+                    Obra en: {[s.cp, s.localidad].filter(Boolean).join(' ')}
+                  </Text>
+                )}
+                {s.nota_obra !== null && (
+                  <Text className="text-sm mb-2" style={{ color: '#0B1F35' }}>
+                    Nota: {s.nota_obra}
+                  </Text>
+                )}
                 {s.tipo === 'catalogo' ? (
                   <>
                     {s.lineas.map((l, i) => (

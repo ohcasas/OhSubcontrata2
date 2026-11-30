@@ -680,6 +680,7 @@ async function catSolicitudes(cont) {
   $('#cat-sols').innerHTML = htmlTabla('cat-sols', [
     { t: 'Cliente', f: (x) => `<b>${esc(x.persona || '—')}</b><span class="sub">${esc(x.telefono || '')}</span>` },
     { t: 'Solicitud', f: (x) => x.tipo === 'catalogo' ? `${x.lineas.length} partida(s)<span class="sub">Estimación ${eur(x.total_bajo)} a ${eur(x.total_alto)}${x.parcial ? ' (parcial)' : ''}</span>` : `Personalizado<span class="sub">${esc((x.descripcion || '').slice(0, 90))}</span>` },
+    { t: 'Zona', f: (x) => esc([x.cp, x.localidad].filter(Boolean).join(' ') || '—') },
     { t: 'Fecha', f: (x) => fechaHora(x.creada), s: (x) => x.creada },
     { t: 'Estado', f: (x) => `<span class="e ${ET[x.estado][1]}">${ET[x.estado][0]}</span>` },
     { t: 'Precio final', f: (x) => eur(x.precio_final) },
@@ -693,7 +694,8 @@ function catSolVentana(x, cont) {
   const lin = x.tipo === 'catalogo'
     ? `<div class="tabla-caja"><table class="t"><thead><tr><th>Partida</th><th>Cantidad</th><th>Acabado</th><th>Modalidad</th><th>Subtotal (estimado)</th></tr></thead><tbody>${x.lineas.map((y) => `<tr><td>${esc(y.nombre)}</td><td>${esc(y.cantidad)} ${esc(y.unidad)}</td><td>${esc(y.acabado)}</td><td>${y.modalidad === 'solo_mano_obra' ? 'Sin materiales' : 'Con materiales'}</td><td>${y.sin_precio ? 'Sin precio' : eur(y.subtotal_bajo) + ' a ' + eur(y.subtotal_alto)}</td></tr>`).join('')}</tbody></table></div>`
     : `<p>${esc(x.descripcion || '')}</p><p class="suave peq">${[x.tipo_trabajo, x.superficie ? x.superficie + ' m²' : '', x.plazo].filter(Boolean).map(esc).join(' · ')}${x.fotos ? ' · ' + x.fotos + ' foto(s)' : ''}</p>`;
-  abrirVentana(`<h2>Solicitud de ${esc(x.persona || 'cliente')}</h2>${lin}
+  const donde = (x.cp || x.localidad || x.nota_obra) ? `<p><b>Obra:</b> ${esc([x.cp, x.localidad].filter(Boolean).join(' ') || 'sin zona indicada')}${x.nota_obra ? `<br><span class="suave">Nota del cliente: ${esc(x.nota_obra)}</span>` : ''}</p>` : '<p class="suave peq">El cliente no indicó zona de la obra.</p>';
+  abrirVentana(`<h2>Solicitud de ${esc(x.persona || 'cliente')}</h2>${donde}${lin}
     <div class="cat-f" style="margin-top:12px"><div><label for="sol-est">Estado</label><select id="sol-est">${[['enviada', 'Recibida'], ['en_revision', 'En revisión'], ['publicada_como_obra', 'Publicada'], ['descartada', 'No publicada']].map((o) => `<option value="${o[0]}" ${o[0] === x.estado ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
       <div><label for="sol-precio">Precio final (€, lo escribes tú)</label><input type="text" inputmode="decimal" id="sol-precio" value="${x.precio_final == null ? '' : String(x.precio_final).replace('.', ',')}" /></div></div>
     <label for="sol-msg" style="display:block;margin-top:10px">Mensaje para el cliente (lo verá en la app, máx. 600)</label><textarea id="sol-msg" maxlength="600" rows="3" style="width:100%">${esc(x.mensaje || '')}</textarea>
