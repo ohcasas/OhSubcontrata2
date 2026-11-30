@@ -120,7 +120,7 @@ async function vistaCatalogoParticulares(v) {
   catSucio(false);
   v.innerHTML = `<div class="cab"><div><h1>Catálogo de particulares</h1>
       <p class="suave">Escribe cada partida y su precio, con y sin materiales. Nada se ve en la app hasta que la marques como <b>Publicada</b>.
-      El catálogo completo está <b>${ajustes.activo ? 'encendido' : 'apagado'}</b>${ajustes.activo ? '' : ': los particulares todavía no ven nada (se enciende en Supabase, con tu autorización)'}.</p></div>
+      El catálogo completo está <b class="cat-estado ${ajustes.activo ? 'on' : 'off'}">${ajustes.activo ? 'encendido' : 'apagado'}</b>${ajustes.activo ? '' : ': los particulares todavía no ven nada (se enciende en Supabase, con tu autorización)'}.</p></div>
       <div class="cab-acc"><button class="btn" id="cat-pegar">Pegar desde Excel</button><button class="btn primario" id="cat-nueva">+ Nueva partida</button></div></div>
     <div class="resumen cat-kpis" id="cat-kpis"></div>
     <div class="panel" style="margin-top:14px"><div class="pestanas" id="cat-tabs"></div><div style="padding:14px" id="cat-cuerpo"></div></div>`;
@@ -560,25 +560,29 @@ function catProvEditor(d, abierto) {
         <div><label for="cp-web">Web (https://…)</label><input type="text" id="cp-web" maxlength="200" value="${v('web')}" /></div></div>
       <div style="margin-top:12px;display:grid;gap:8px">
         <label><input type="checkbox" id="cp-cons" ${x.consentimiento ? 'checked' : ''} /> <b>Tengo el consentimiento de este proveedor</b> para aparecer en la app de 3B Conecta ${x.consentimiento_en ? `<span class="suave peq">(registrado ${esc(fechaHora(x.consentimiento_en))})</span>` : ''}</label>
-        <label><input type="checkbox" id="cp-mostrar" ${x.mostrar_contacto ? 'checked' : ''} /> Enseñar teléfono, email y web al cliente <span class="suave peq">(si no, solo puede escribirte a ti y tú se lo haces llegar)</span></label>
+        <label><input type="checkbox" id="cp-mostrar" ${x.mostrar_contacto ? 'checked' : ''} /> Enseñar teléfono, email y web al cliente <span class="suave peq">(sin esto, el cliente no verá cómo llamarle ni escribirle un correo)</span></label>
         <label style="display:flex;gap:8px;align-items:center"><button type="button" class="cat-sw ${x.publicado ? 'on' : ''}" id="cp-pub" aria-pressed="${!!x.publicado}"></button> <b>Publicado</b> <span class="suave peq">(visible en la app cuando el catálogo esté encendido)</span></label></div>
+      <div class="cat-f" style="margin-top:10px"><div style="grid-column:span 2"><label for="cp-cuenta">Correo de su cuenta en la app (para que el cliente le escriba dentro de la app)</label><input type="text" id="cp-cuenta" maxlength="120" placeholder="Sin cuenta: solo podrán llamarle o escribirle un correo" value="${esc(x.cuenta_email || '')}" /></div>
+        <div class="suave peq" style="align-self:end">${x.usuario_id ? (x.cuenta_verificada ? `Vinculado a ${esc(x.cuenta_nombre || 'su cuenta')}.` : 'Cuenta vinculada, pero sin verificar: no recibirá mensajes.') : 'Debe ser una cuenta ya verificada. Déjalo vacío para quitar el vínculo.'}</div></div>
       <div class="cat-f" style="grid-template-columns:140px 1fr;margin-top:10px"><div><label for="cp-orden">Orden en la lista</label><input type="text" inputmode="numeric" id="cp-orden" value="${v('orden')}" /></div>
         <div class="suave peq" style="align-self:end">Sin puntuaciones ni ránking automático: el orden lo decides tú.</div></div>
       <div class="cat-pcard" id="cp-prev" style="margin-top:14px"></div>
       <div class="cat-av" id="cp-av"></div>
       <p style="margin:12px 0 0"><button class="btn primario" id="cat-p-guardar" title="Ctrl+S">Guardar proveedor</button> <button class="btn" id="cp-deshacer">Deshacer</button></p></div></div>`;
-  const leer = () => { const g = (i) => $('#' + i).value.trim(); return { nombre: g('cp-nombre'), cat: g('cp-cat'), zona: g('cp-zona'), desc: g('cp-desc'), tel: g('cp-tel'), email: g('cp-email'), web: g('cp-web'),
+  const leer = () => { const g = (i) => $('#' + i).value.trim(); return { nombre: g('cp-nombre'), cat: g('cp-cat'), zona: g('cp-zona'), desc: g('cp-desc'), tel: g('cp-tel'), email: g('cp-email'), web: g('cp-web'), cuenta: g('cp-cuenta').toLowerCase(),
     cons: $('#cp-cons').checked, mostrar: $('#cp-mostrar').checked, pub: $('#cp-pub').classList.contains('on'), orden: g('cp-orden') }; };
   const refrescar = () => { const f = leer(); const av = [];
     if (f.pub && !f.cons) av.push('Para publicar necesitas marcar el consentimiento del proveedor.');
     if (f.mostrar && !f.cons) av.push('Para enseñar sus datos de contacto necesitas su consentimiento.');
     if (f.web && !/^https?:\/\//i.test(f.web)) av.push('La web debe empezar por https://');
     if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) av.push('El email no parece válido.');
+    if (f.cuenta && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.cuenta)) av.push('El correo de la cuenta no parece válido.');
+    if (f.cuenta && !f.cons) av.push('Para que le escriban dentro de la app necesitas su consentimiento.');
     if (f.tel && !/^[0-9+() .-]{6,25}$/.test(f.tel)) av.push('El teléfono solo puede llevar números, espacios, +, ( ) y guiones.');
     const a = $('#cp-av'); a.className = 'cat-av' + (av.length ? ' mal' : ''); a.innerHTML = av.map(esc).join('<br>');
     const cat = (C.cats.find((c) => c.codigo === f.cat) || {}).nombre || '';
     $('#cp-prev').innerHTML = `${catIc(CAT_ICONO_CAT[f.cat] || 'casa', 44)}<div class="nm"><b>${esc(f.nombre || 'Nombre del proveedor')}</b><small>${esc(cat)}${f.zona ? ' · ' + esc(f.zona) : ''}</small>
-      <small>${esc(f.desc)}</small>${f.mostrar ? `<small>${esc([f.tel, f.email, f.web].filter(Boolean).join(' · ') || 'Sin datos de contacto')}</small>` : '<small><i>El cliente solo podrá escribirte a ti.</i></small>'}</div>`;
+      <small>${esc(f.desc)}</small><small>${f.mostrar ? esc([f.tel, f.email, f.web].filter(Boolean).join(' · ') || 'Sin datos de contacto') : '<i>Sin llamada ni correo para el cliente.</i>'}${f.cuenta ? ' · Mensaje en la app' : ''}</small></div>`;
     return av; };
   e.oninput = () => { catSucio(true); refrescar(); };
   e.onchange = (ev) => { if (ev.target.id === 'cp-cons' && !ev.target.checked) { $('#cp-mostrar').checked = false; $('#cp-pub').classList.remove('on'); } catSucio(true); refrescar(); };
@@ -593,7 +597,10 @@ function catProvEditor(d, abierto) {
     b.disabled = true;
     try { const id = await rpc('panel_prov_guardar', { p_id: d ? d.id : null, p_nombre: f.nombre, p_categoria: f.cat || null, p_zona: f.zona || null, p_descripcion: f.desc || null,
         p_telefono: f.tel || null, p_email: f.email || null, p_web: f.web || null, p_consentimiento: f.cons, p_mostrar_contacto: f.mostrar, p_publicado: f.pub, p_orden: orden });
-      C.prov = await rpc('panel_prov_listar'); C.provSel = id; C.provNuevo = false; catSucio(false); catProvPintar(); aviso(f.pub ? 'Proveedor guardado y publicado.' : 'Proveedor guardado (oculto).'); }
+      let nota = '';
+      if (f.cuenta !== String((d && d.cuenta_email) || '').toLowerCase()) {
+        try { await rpc('panel_prov_vincular_cuenta', { p_id: id, p_email: f.cuenta }); } catch (y) { nota = ' Pero no se pudo vincular la cuenta: ' + mensajeError(y); } }
+      C.prov = await rpc('panel_prov_listar'); C.provSel = id; C.provNuevo = false; catSucio(false); catProvPintar(); aviso((f.pub ? 'Proveedor guardado y publicado.' : 'Proveedor guardado (oculto).') + nota, !!nota); }
     catch (x) { aviso(mensajeError(x), true); b.disabled = false; } };
   refrescar();
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import type { ParticularTabParamList } from './types';
@@ -6,8 +6,8 @@ import { colors } from '../design-system/tokens';
 import AnimatedTabBar from '../components/AnimatedTabBar';
 import MisPeticionesScreen from '../screens/peticiones/MisPeticionesScreen';
 import PerfilScreen from '../screens/perfil/PerfilScreen';
-import { BuscarScreen, InicioScreen, PedidoScreen } from '../screens/catalogo/CatalogoTabs';
-import { CestaProvider, useCestaCantidad } from '../screens/catalogo/CestaContext';
+import { BuscarScreen, InicioScreen, PedidoScreen, ProveedoresScreen } from '../screens/catalogo/CatalogoTabs';
+import { CestaProvider } from '../screens/catalogo/CestaContext';
 import { catalogoActivo } from '../services/catalogo';
 
 const Tab = createBottomTabNavigator<ParticularTabParamList>();
@@ -16,13 +16,17 @@ const ICONOS = {
   Inicio: 'home',
   Buscar: 'search',
   Pedido: 'shopping-bag',
+  Proveedores: 'users',
   Peticiones: 'clipboard',
   Perfil: 'user',
 } as const;
 
+// «Pedido» es una pestaña real pero sin icono en la barra: se abre desde la bolsa de la cabecera o «Ver mi pedido».
+const OCULTAS = ['Pedido'];
+
 /**
  * App del particular. Con el catálogo encendido (ajustes_catalogo.activo, lo cambia Administración en Supabase) se ve
- * como Uber: Inicio (todo a la vista), Buscar (concepto + filtros), Pedido (con globo de cantidad), Peticiones y Perfil.
+ * como Uber: Inicio (todo a la vista), Buscar (concepto + filtros), Proveedores (contacto directo), Peticiones y Perfil.
  * Con el catálogo apagado solo existen Peticiones y Perfil, igual que antes.
  */
 export default function ParticularTabs() {
@@ -52,20 +56,18 @@ export default function ParticularTabs() {
 }
 
 function Navegador({ conCatalogo }: { conCatalogo: boolean }) {
-  const enPedido = useCestaCantidad();
-  const globos = useMemo(() => ({ Pedido: enPedido }), [enPedido]);
-
   return (
     <Tab.Navigator
       initialRouteName={conCatalogo ? 'Inicio' : 'Peticiones'}
       screenOptions={{ headerShown: false }}
       tabBar={(props) => (
-        <AnimatedTabBar {...props} icons={ICONOS} badges={globos} barColor={colors.navySurface} activeColor={colors.action} />
+        <AnimatedTabBar {...props} icons={ICONOS} hidden={OCULTAS} barColor={colors.navySurface} activeColor={colors.action} />
       )}
     >
       {conCatalogo && <Tab.Screen name="Inicio" component={InicioScreen} />}
       {conCatalogo && <Tab.Screen name="Buscar" component={BuscarScreen} />}
       {conCatalogo && <Tab.Screen name="Pedido" component={PedidoScreen} />}
+      {conCatalogo && <Tab.Screen name="Proveedores" component={ProveedoresScreen} />}
       <Tab.Screen name="Peticiones" component={MisPeticionesScreen} />
       <Tab.Screen name="Perfil" component={PerfilScreen} />
     </Tab.Navigator>

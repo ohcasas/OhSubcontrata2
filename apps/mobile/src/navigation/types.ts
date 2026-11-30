@@ -54,7 +54,8 @@ export type ParticularTabParamList = {
   // Con el catálogo apagado solo existen Peticiones y Perfil; con él encendido se añaden Inicio, Buscar y Pedido (estilo Uber).
   Inicio: undefined;
   Buscar: { categoria?: string; foco?: boolean; t?: number } | undefined;
-  Pedido: undefined;
+  Pedido: undefined; // sin icono en la barra: se abre desde la bolsa de la cabecera
+  Proveedores: { abrirId?: string; t?: number } | undefined;
   Peticiones: undefined;
   Perfil: undefined;
 };

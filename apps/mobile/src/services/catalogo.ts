@@ -176,6 +176,8 @@ export type ProveedorCatalogo = {
   telefono: string | null;
   email: string | null;
   web: string | null;
+  /** true si el proveedor tiene cuenta en la app y se le puede escribir por el chat (lo vincula Administración). */
+  chat: boolean;
 };
 
 export async function listarProveedores(categoria: string | null): Promise<ProveedorCatalogo[]> {
@@ -191,6 +193,13 @@ export async function escribirAProveedor(proveedorId: string, mensaje: string, a
     p_mensaje: mensaje,
     p_acepta: aceptaCompartir,
   });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Cuenta del proveedor para abrir el chat de la app (solo si está publicado, con consentimiento y con cuenta vinculada). */
+export async function proveedorCuentaChat(proveedorId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('catalogo_proveedor_chat', { p_proveedor: proveedorId });
   if (error) throw error;
   return data as string;
 }

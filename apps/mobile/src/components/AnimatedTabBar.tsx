@@ -16,6 +16,8 @@ type Props = BottomTabBarProps & {
   inactiveColor?: string;
   /** Número (p. ej. mensajes sin leer) que se muestra en un globo sobre la pestaña, por nombre de ruta. */
   badges?: Record<string, number>;
+  /** Pestañas que existen pero no llevan icono en la barra (se abren desde otro sitio). */
+  hidden?: string[];
 };
 
 const ETIQUETAS: Record<string, string> = {
@@ -37,14 +39,16 @@ const ETIQUETAS: Record<string, string> = {
  * los iconos en gris y, en la pestaña activa, una píldora azul en degradado con
  * el icono y el nombre.
  */
-export default function AnimatedTabBar({ state, navigation, icons, inactiveColor = '#5B6E84', badges }: Props) {
+export default function AnimatedTabBar({ state, navigation, icons, inactiveColor = '#5B6E84', badges, hidden = [] }: Props) {
   const insets = useSafeAreaInsets();
-  const muchas = state.routes.length >= 5;
+  const visibles = state.routes.filter((r) => !hidden.includes(r.name));
+  const muchas = visibles.length >= 5;
 
   return (
     <View style={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 12), paddingTop: 4, backgroundColor: '#F2F7FF' }}>
       <View style={estilos.barra}>
         {state.routes.map((route, index) => {
+          if (hidden.includes(route.name)) return null;
           const enfocado = state.index === index;
           const icono = icons[route.name] ?? 'circle';
           const etiqueta = ETIQUETAS[route.name] ?? route.name;

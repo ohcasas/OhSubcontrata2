@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, Image, RefreshControl, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, Image, RefreshControl, StyleSheet } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { colors } from '../../design-system/tokens';
 import ScreenHeader from '../../components/ScreenHeader';
-import BotonMensajes from '../../components/BotonMensajes';
 import type { ParticularTabParamList } from '../../navigation/types';
 import { formatearMoneda } from '../../utils/moneda';
 import { mensajeDeError } from '../../services/peticiones';
 import { usePagosActivos } from '../../services/pagosActivos';
 import { iconoCatalogo } from './iconosCatalogo';
-import ProveedoresCatalogo from './ProveedoresCatalogo';
+import { AZUL_TEXTO, CabeceraMarca, FondoLuz, SOMBRA_AZUL, Vidrio } from './cristal';
 import { CestaProvider, useCesta } from './CestaContext';
 import { cargarCatalogo, normalizar, type DatosCatalogo } from './catalogoDatos';
 import {
@@ -41,8 +39,7 @@ type Vista =
   | { t: 'detalle'; categoria: CategoriaCatalogo | null; partida: PartidaCatalogo }
   | { t: 'enviado' }
   | { t: 'otro' }
-  | { t: 'contacto'; partida: PartidaCatalogo | null }
-  | { t: 'proveedores'; abrirId?: string };
+  | { t: 'contacto'; partida: PartidaCatalogo | null };
 
 const ORDEN_ACABADO: Acabado[] = ['unico', 'basico', 'medio', 'alto'];
 const ORDEN_MODALIDAD: Modalidad[] = ['mano_obra_materiales', 'solo_mano_obra'];
@@ -126,6 +123,7 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
   const enCesta = proveedor ? 0 : cesta.length;
   const aRaiz = () => setVista(null);
   const irPedido = () => navigation.navigate('Pedido');
+  const irProveedor = (id: string) => navigation.navigate('Proveedores', { abrirId: id, t: Date.now() });
   const irBuscar = () => navigation.navigate('Buscar', { foco: true, t: Date.now() });
 
   // Al salir de la pestaña se quita la pantalla de «Petición enviada» para no encontrarla al volver
@@ -175,8 +173,6 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
         );
       case 'otro':
         return <Personalizado onVolver={aRaiz} onEnviado={() => setVista({ t: 'enviado' })} />;
-      case 'proveedores':
-        return <ProveedoresCatalogo onVolver={aRaiz} abrirId={vista.abrirId} />;
       case 'contacto':
         return <Contacto partida={vista.partida} onVolver={aRaiz} />;
     }
@@ -205,7 +201,7 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
         onAbrirPartida={(partida) => setVista({ t: 'detalle', categoria: null, partida })}
         onRapido={anadir}
         onCesta={irPedido}
-        onProveedor={(id) => setVista({ t: 'proveedores', abrirId: id })}
+        onProveedor={irProveedor}
         onOtro={() => setVista({ t: 'otro' })}
       />
     );
@@ -220,8 +216,8 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
       onAbrirPartida={(partida) => setVista({ t: 'detalle', categoria: null, partida })}
       onRapido={anadir}
       onCesta={irPedido}
-      onProveedores={() => setVista({ t: 'proveedores' })}
-      onProveedor={(id) => setVista({ t: 'proveedores', abrirId: id })}
+      onProveedores={() => navigation.navigate('Proveedores')}
+      onProveedor={irProveedor}
       onOtro={() => setVista(proveedor ? { t: 'contacto', partida: null } : { t: 'otro' })}
     />
   );
@@ -272,52 +268,6 @@ function BotonCesta({ n, onPress }: { n: number; onPress: () => void }) {
       <Feather name="shopping-bag" size={16} color={colors.white} />
       <Text className="text-white font-sansBold text-sm">Ver mi pedido ({n})</Text>
     </Pressable>
-  );
-}
-
-// Estilo «cristal azul», el mismo lenguaje que las tarjetas del perfil (degradado azul, luz suave, borde claro).
-const VIDRIO = ['#DCEEFF', '#A5D0FF', '#74B2FF'] as const;
-const AZUL_TEXTO = '#0B2CB1';
-const SOMBRA_AZUL = {
-  shadowColor: '#1951FC',
-  shadowOffset: { width: 0, height: 8 },
-  shadowOpacity: 0.22,
-  shadowRadius: 18,
-  elevation: 5,
-};
-
-/** Tarjeta de cristal azul (pulsable si recibe onPress). Los textos de dentro van en tinta oscura para leerse bien. */
-function Vidrio({ children, style, className, ...resto }: Omit<PressableProps, 'style'> & { className?: string; style?: StyleProp<ViewStyle> }) {
-  return (
-    <Pressable
-      {...resto}
-      className={className}
-      style={[{ borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', backgroundColor: '#A5D0FF' }, SOMBRA_AZUL, style]}
-    >
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 23, overflow: 'hidden' }]}>
-        <LinearGradient colors={VIDRIO} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
-        <View style={{ position: 'absolute', right: -30, top: -40, width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(255,255,255,0.4)' }} />
-      </View>
-      {children as React.ReactNode}
-    </Pressable>
-  );
-}
-
-/** Luz azul suave detrás de la parte de arriba de Inicio y Buscar. */
-function FondoLuz() {
-  return <LinearGradient pointerEvents="none" colors={['#CBE4FF', '#F2F7FF']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 320 }} />;
-}
-
-/** Cabecera mínima de Inicio y Buscar: la pestaña activa ya dice dónde estás, así que solo lleva la marca y los mensajes. */
-function CabeceraMarca() {
-  const insets = useSafeAreaInsets();
-  return (
-    <View className="px-4 pb-4 flex-row items-center justify-between" style={{ paddingTop: insets.top + 16 }}>
-      <Text className="text-ink text-[13px] font-sansSemiBold uppercase" style={{ letterSpacing: 2.2 }}>
-        3B CONECTA
-      </Text>
-      <BotonMensajes />
-    </View>
   );
 }
 
@@ -524,7 +474,7 @@ function InicioFeed({
   return (
     <View className="flex-1 bg-canvas">
       <FondoLuz />
-      <CabeceraMarca />
+      <CabeceraMarca conPedido={!proveedor} />
       {datos === null && error === null ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.action} />
@@ -799,7 +749,7 @@ function Buscar({
   return (
     <View className="flex-1 bg-canvas">
       <FondoLuz />
-      <CabeceraMarca />
+      <CabeceraMarca conPedido={!proveedor} />
       <View className="mx-4 bg-white rounded-full flex-row items-center px-4 border border-white" style={SOMBRA}>
         <Feather name="search" size={18} color={colors.inkMuted} />
         <TextInput
