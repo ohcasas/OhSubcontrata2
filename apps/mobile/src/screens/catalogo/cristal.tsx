@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import BotonMensajes from '../../components/BotonMensajes';
 import { colors } from '../../design-system/tokens';
 import { useCesta } from './CestaContext';
+import { BotonAyuda } from './AsistenteAyuda';
 
 // Estilo «cristal azul», el mismo lenguaje que las tarjetas del perfil (degradado azul, luz suave, borde claro).
 export const VIDRIO = ['#DCEEFF', '#A5D0FF', '#74B2FF'] as const;
@@ -78,6 +79,7 @@ export function CabeceraMarca({ conPedido = true }: { conPedido?: boolean }) {
         3B CONECTA
       </Text>
       <View className="flex-row items-center gap-2">
+        {conPedido && <BotonAyuda />}
         {conPedido && <BotonPedido />}
         <BotonMensajes />
       </View>
