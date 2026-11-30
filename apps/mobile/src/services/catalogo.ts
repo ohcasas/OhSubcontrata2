@@ -203,3 +203,40 @@ export async function proveedorCuentaChat(proveedorId: string): Promise<string> 
   if (error) throw error;
   return data as string;
 }
+
+// ───────────────────────── Mis solicitudes (migración 0106) ─────────────────────────
+export type EstadoSolicitud = 'enviada' | 'en_revision' | 'publicada_como_obra' | 'descartada' | 'cancelada';
+
+export type SolicitudCatalogo = {
+  id: string;
+  tipo: 'catalogo' | 'personalizado';
+  estado: EstadoSolicitud;
+  modalidad: Modalidad | null;
+  total_bajo: number | null;
+  total_alto: number | null;
+  parcial: boolean;
+  descripcion: string | null;
+  creada: string;
+  /** Precio final que Administración ha escrito a mano (nunca se calcula). */
+  precio_final: number | null;
+  mensaje: string | null;
+  respondida: string | null;
+  nueva_respuesta: boolean;
+  lineas: { nombre: string; cantidad: number; unidad: string }[];
+};
+
+export async function misSolicitudes(): Promise<SolicitudCatalogo[]> {
+  const { data, error } = await supabase.rpc('catalogo_mis_solicitudes');
+  if (error) throw error;
+  return (data ?? []) as SolicitudCatalogo[];
+}
+
+export async function marcarSolicitudVista(id: string): Promise<void> {
+  const { error } = await supabase.rpc('catalogo_solicitud_vista', { p_id: id });
+  if (error) throw error;
+}
+
+export async function cancelarSolicitud(id: string): Promise<void> {
+  const { error } = await supabase.rpc('catalogo_cancelar_solicitud', { p_id: id });
+  if (error) throw error;
+}

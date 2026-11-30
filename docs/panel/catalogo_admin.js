@@ -103,19 +103,20 @@ function catVisibles() {
 // ====================== pantalla principal ======================
 async function vistaCatalogoParticulares(v) {
   catSprite();
-  let partidas, cats, ajustes, nuevas = 0, provNuevos = 0;
+  let partidas, cats, ajustes, nuevas = 0, provNuevos = 0, solNuevas = 0;
   try {
     partidas = await rpc('panel_cat_listar');
     const c = await sb.from('catalogo_categorias').select('codigo, nombre, es_formulario, orden').order('orden'); if (c.error) throw c.error;
     cats = c.data || [];
     const a = await sb.from('ajustes_catalogo').select('activo').eq('id', true).maybeSingle(); ajustes = a.data || { activo: false };
     try { nuevas = (await rpc('panel_cat_contactos')).filter((x) => x.estado === 'nuevo').length; } catch (e) { nuevas = 0; }
+    try { solNuevas = (await rpc('panel_sol_listar')).filter((x) => x.estado === 'enviada').length; } catch (e) { solNuevas = 0; }
     try { provNuevos = (await rpc('panel_prov_mensajes')).filter((x) => x.estado === 'nuevo').length; } catch (e) { provNuevos = 0; }
   } catch (e) {
     v.innerHTML = `<div class="cab"><div><h1>Catálogo de particulares</h1></div></div><div class="panel" style="padding:14px 18px">Todavía no está activada esta sección. Comprueba que están ejecutadas las migraciones 0094, 0101 y 0102 en Supabase. <span class="suave">(${esc(mensajeError(e))})</span></div>`;
     return;
   }
-  window.__cat = { partidas, cats: cats.filter((c) => !c.es_formulario), ajustes, nuevas, provNuevos, prov: [], provMsgs: [], provSel: null, provNuevo: false, provQ: '', vista: 'partidas', sel: null, nueva: false, estado: '', cat: '', q: '', orden: 'manual',
+  window.__cat = { partidas, cats: cats.filter((c) => !c.es_formulario), ajustes, nuevas, provNuevos, solNuevas, prov: [], provMsgs: [], provSel: null, provNuevo: false, provQ: '', vista: 'partidas', sel: null, nueva: false, estado: '', cat: '', q: '', orden: 'manual',
     marcadas: new Set(), sucio: false, pv: { tab: 'detalle', ac: 'basico', mod: 'mano_obra_materiales', cant: null, cesta: [] } };
   catSucio(false);
   v.innerHTML = `<div class="cab"><div><h1>Catálogo de particulares</h1>
@@ -144,7 +145,7 @@ function catKpis() {
 
 function catTabs() {
   const C = window.__cat;
-  $('#cat-tabs').innerHTML = [['partidas', 'Partidas'], ['cuadricula', 'Cuadrícula de precios'], ['proveedores', 'Proveedores' + (C.provNuevos ? ` (${C.provNuevos})` : '')], ['consultas', 'Consultas de proveedores' + (C.nuevas ? ` (${C.nuevas})` : '')]]
+  $('#cat-tabs').innerHTML = [['partidas', 'Partidas'], ['cuadricula', 'Cuadrícula de precios'], ['solicitudes', 'Solicitudes' + (C.solNuevas ? ` (${C.solNuevas})` : '')], ['proveedores', 'Proveedores' + (C.provNuevos ? ` (${C.provNuevos})` : '')], ['consultas', 'Consultas de proveedores' + (C.nuevas ? ` (${C.nuevas})` : '')]]
     .map((t) => `<button class="${C.vista === t[0] ? 'activa' : ''}" data-catv="${t[0]}">${t[1]}</button>`).join('');
   $('#cat-tabs').onclick = (ev) => { const b = ev.target.closest('[data-catv]'); if (!b || !catSalir()) return; C.vista = b.dataset.catv; catTabs(); catCuerpo(); };
 }
@@ -152,6 +153,7 @@ function catTabs() {
 function catCuerpo() {
   const C = window.__cat;
   if (C.vista === 'consultas') return catConsultas($('#cat-cuerpo'));
+  if (C.vista === 'solicitudes') return catSolicitudes($('#cat-cuerpo'));
   if (C.vista === 'proveedores') return catProveedores();
   if (C.vista === 'cuadricula') return catCuadricula();
   catPartidas();
@@ -666,6 +668,51 @@ function catVentanaPegar() {
 }
 
 // ---------------- Consultas de proveedores -----------------
+async function catSolicitudes(cont) {
+  const C = window.__cat; let l;
+  try { l = await rpc('panel_sol_listar'); } catch (e) { cont.innerHTML = `<div class="panel" style="padding:14px 18px">${esc(mensajeError(e))} <span class="suave">(¿Está ejecutada la migración 0106?)</span></div>`; return; }
+  C.solNuevas = l.filter((x) => x.estado === 'enviada').length; catTabs();
+  const ET = { enviada: ['Recibida', 'aviso'], en_revision: ['En revisión', 'aviso'], publicada_como_obra: ['Publicada', 'ok'], descartada: ['No publicada', 'neutro'], cancelada: ['Cancelada', 'neutro'] };
+  const eur = (n) => n == null ? '—' : Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+  cont.innerHTML = `<div class="panel"><div style="padding:14px 18px 0"><b>Solicitudes de los particulares</b>
+    <p class="suave">Cambias el estado a mano y escribes el precio final y el mensaje. El cliente lo ve en la app (sección «Mis pedidos»); no se envía ningún correo.
+    Las estimaciones son orientativas: ninguna decisión se toma por una puntuación o un cálculo automático.</p></div><div id="cat-sols"></div></div>`;
+  $('#cat-sols').innerHTML = htmlTabla('cat-sols', [
+    { t: 'Cliente', f: (x) => `<b>${esc(x.persona || '—')}</b><span class="sub">${esc(x.telefono || '')}</span>` },
+    { t: 'Solicitud', f: (x) => x.tipo === 'catalogo' ? `${x.lineas.length} partida(s)<span class="sub">Estimación ${eur(x.total_bajo)} a ${eur(x.total_alto)}${x.parcial ? ' (parcial)' : ''}</span>` : `Personalizado<span class="sub">${esc((x.descripcion || '').slice(0, 90))}</span>` },
+    { t: 'Fecha', f: (x) => fechaHora(x.creada), s: (x) => x.creada },
+    { t: 'Estado', f: (x) => `<span class="e ${ET[x.estado][1]}">${ET[x.estado][0]}</span>` },
+    { t: 'Precio final', f: (x) => eur(x.precio_final) },
+    { t: '', cls: 'acc', f: (x) => x.estado === 'cancelada' ? '' : `<button class="btn peq" data-sol="${esc(x.id)}">Gestionar</button>` },
+  ], l, 'Todavía no hay solicitudes.');
+  cont.onclick = (ev) => { const b = ev.target.closest('[data-sol]'); if (!b) return; const x = l.find((y) => y.id === b.dataset.sol); if (x) catSolVentana(x, cont); };
+}
+
+function catSolVentana(x, cont) {
+  const eur = (n) => n == null ? '—' : Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+  const lin = x.tipo === 'catalogo'
+    ? `<div class="tabla-caja"><table class="t"><thead><tr><th>Partida</th><th>Cantidad</th><th>Acabado</th><th>Modalidad</th><th>Subtotal (estimado)</th></tr></thead><tbody>${x.lineas.map((y) => `<tr><td>${esc(y.nombre)}</td><td>${esc(y.cantidad)} ${esc(y.unidad)}</td><td>${esc(y.acabado)}</td><td>${y.modalidad === 'solo_mano_obra' ? 'Sin materiales' : 'Con materiales'}</td><td>${y.sin_precio ? 'Sin precio' : eur(y.subtotal_bajo) + ' a ' + eur(y.subtotal_alto)}</td></tr>`).join('')}</tbody></table></div>`
+    : `<p>${esc(x.descripcion || '')}</p><p class="suave peq">${[x.tipo_trabajo, x.superficie ? x.superficie + ' m²' : '', x.plazo].filter(Boolean).map(esc).join(' · ')}${x.fotos ? ' · ' + x.fotos + ' foto(s)' : ''}</p>`;
+  abrirVentana(`<h2>Solicitud de ${esc(x.persona || 'cliente')}</h2>${lin}
+    <div class="cat-f" style="margin-top:12px"><div><label for="sol-est">Estado</label><select id="sol-est">${[['enviada', 'Recibida'], ['en_revision', 'En revisión'], ['publicada_como_obra', 'Publicada'], ['descartada', 'No publicada']].map((o) => `<option value="${o[0]}" ${o[0] === x.estado ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+      <div><label for="sol-precio">Precio final (€, lo escribes tú)</label><input type="text" inputmode="decimal" id="sol-precio" value="${x.precio_final == null ? '' : String(x.precio_final).replace('.', ',')}" /></div></div>
+    <label for="sol-msg" style="display:block;margin-top:10px">Mensaje para el cliente (lo verá en la app, máx. 600)</label><textarea id="sol-msg" maxlength="600" rows="3" style="width:100%">${esc(x.mensaje || '')}</textarea>
+    <label for="sol-nota" style="display:block;margin-top:10px">Nota interna (el cliente no la ve)</label><textarea id="sol-nota" maxlength="1000" rows="2" style="width:100%">${esc(x.notas_admin || '')}</textarea>
+    <div class="cat-av" id="sol-av"></div>
+    <p style="margin:12px 0 0"><button class="btn primario" id="sol-guardar">Guardar</button> <button class="btn" id="sol-cerrar">Cerrar</button></p>`);
+  $('#sol-cerrar').onclick = cerrarVentana;
+  $('#sol-guardar').onclick = async () => {
+    const est = $('#sol-est').value, msg = $('#sol-msg').value.trim(), pr = $('#sol-precio').value.trim().replace(/\./g, '').replace(',', '.');
+    const precio = pr === '' ? null : Number(pr);
+    const av = $('#sol-av'); av.className = 'cat-av mal';
+    if (precio !== null && (!isFinite(precio) || precio < 0)) { av.textContent = 'El precio final no es un número válido.'; return; }
+    if (est === 'descartada' && !msg) { av.textContent = 'Escribe un mensaje al cliente explicando por qué no se publica.'; return; }
+    const b = $('#sol-guardar'); b.disabled = true;
+    try { await rpc('panel_sol_gestionar', { p_id: x.id, p_estado: est, p_precio_final: precio, p_mensaje: msg || null, p_notas: $('#sol-nota').value.trim() || null });
+      cerrarVentana(); aviso('Solicitud actualizada. El cliente lo verá en la app.'); await catSolicitudes(cont); }
+    catch (e) { av.textContent = mensajeError(e); b.disabled = false; } };
+}
+
 async function catConsultas(cont) {
   let l; try { l = await rpc('panel_cat_contactos'); } catch (e) { cont.innerHTML = `<div class="panel" style="padding:14px 18px">${esc(mensajeError(e))}</div>`; return; }
   cont.innerHTML = `<div class="panel"><div style="padding:14px 18px 0"><b>Consultas de proveedores</b><p class="suave">Escriben desde la app sobre una partida del catálogo. No se envía ningún correo: las ves aquí.</p></div><div id="cat-cons"></div></div>`;

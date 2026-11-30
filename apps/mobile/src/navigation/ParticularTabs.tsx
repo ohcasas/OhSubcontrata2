@@ -5,6 +5,7 @@ import type { ParticularTabParamList } from './types';
 import { colors } from '../design-system/tokens';
 import AnimatedTabBar from '../components/AnimatedTabBar';
 import MisPeticionesScreen from '../screens/peticiones/MisPeticionesScreen';
+import PeticionesTab from '../screens/catalogo/PeticionesTab';
 import PerfilScreen from '../screens/perfil/PerfilScreen';
 import { BuscarScreen, InicioScreen, PedidoScreen, ProveedoresScreen } from '../screens/catalogo/CatalogoTabs';
 import { CestaProvider } from '../screens/catalogo/CestaContext';
@@ -68,7 +69,7 @@ function Navegador({ conCatalogo }: { conCatalogo: boolean }) {
       {conCatalogo && <Tab.Screen name="Buscar" component={BuscarScreen} />}
       {conCatalogo && <Tab.Screen name="Pedido" component={PedidoScreen} />}
       {conCatalogo && <Tab.Screen name="Proveedores" component={ProveedoresScreen} />}
-      <Tab.Screen name="Peticiones" component={MisPeticionesScreen} />
+      <Tab.Screen name="Peticiones" component={conCatalogo ? PeticionesTab : MisPeticionesScreen} />
       <Tab.Screen name="Perfil" component={PerfilScreen} />
     </Tab.Navigator>
   );
