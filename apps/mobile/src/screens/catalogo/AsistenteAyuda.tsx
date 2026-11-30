@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, Modal, TextInput, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, Modal, TextInput, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../design-system/tokens';
 import Bibo, { type ExpresionBibo } from '../../components/Bibo';
-import { asistenteActivo, preguntarAsistente, type MensajeAsistente } from '../../services/asistente';
+import { asistenteActivo } from '../../services/asistente';
+import { responderBibo, SUGERENCIAS_INICIALES } from '../../services/asistenteLocal';
 import { abrirChatAdministracion } from '../../services/chat';
 const AZUL_TEXTO = '#0B2CB1';
 
-const SUGERENCIAS = ['¿Cómo hago un pedido?', '¿Qué significa «En revisión»?', '¿Cómo contacto con un proveedor?', '¿Para qué sirven las fotos?'];
+type Burbuja = { rol: 'usuario' | 'asistente'; texto: string; sugerencias?: string[] };
+const SUGERENCIAS = SUGERENCIAS_INICIALES;
 const MAX = 500;
 
 /** Botón «?» de la cabecera. Solo aparece si Administración ha encendido el asistente. */
@@ -49,9 +51,8 @@ function expresionDe(texto: string): ExpresionBibo {
 
 function Asistente({ visible, onCerrar }: { visible: boolean; onCerrar: () => void }) {
   const insets = useSafeAreaInsets();
-  const [mensajes, setMensajes] = useState<MensajeAsistente[]>([]);
+  const [mensajes, setMensajes] = useState<Burbuja[]>([]);
   const [texto, setTexto] = useState('');
-  const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<ScrollView>(null);
   const navigation = useNavigation<any>();
@@ -72,21 +73,13 @@ function Asistente({ visible, onCerrar }: { visible: boolean; onCerrar: () => vo
   const sugiereAdmin = error !== null || (ultima?.rol === 'asistente' && ultima.texto.includes('Administración'));
   const expresionError: ExpresionBibo = error !== null && error.includes('dato personal') ? 'atento' : 'nose';
 
-  const enviar = async (t: string) => {
+  const enviar = (t: string) => {
     const limpio = t.trim();
-    if (limpio === '' || enviando) return;
-    const nuevos: MensajeAsistente[] = [...mensajes, { rol: 'usuario', texto: limpio.slice(0, MAX) }];
-    setMensajes(nuevos);
+    if (limpio === '') return;
+    const r = responderBibo(limpio);
+    setMensajes((prev) => [...prev, { rol: 'usuario', texto: limpio.slice(0, MAX) }, { rol: 'asistente', texto: r.texto, sugerencias: r.sugerencias }]);
     setTexto('');
     setError(null);
-    setEnviando(true);
-    try {
-      const r = await preguntarAsistente(nuevos);
-      setMensajes([...nuevos, { rol: 'asistente', texto: r }]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No he podido responder.');
-    }
-    setEnviando(false);
   };
 
   return (
@@ -98,7 +91,7 @@ function Asistente({ visible, onCerrar }: { visible: boolean; onCerrar: () => vo
             <View>
               <Text className="text-ink text-lg font-sansBold">Ayuda</Text>
               <Text className="text-xs" style={{ color: '#2B4260' }}>
-                Asistente automático de 3B Conecta
+                Asistente de ayuda de 3B Conecta
               </Text>
             </View>
           </View>
@@ -110,7 +103,7 @@ function Asistente({ visible, onCerrar }: { visible: boolean; onCerrar: () => vo
         <ScrollView ref={scroll} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
           <View className="rounded-2xl p-3" style={{ backgroundColor: '#DCEEFF' }}>
             <Text className="text-[13px]" style={{ color: '#0B1F35' }}>
-              Te explico cómo funciona la app. Soy un asistente automático: no veo tu cuenta, no doy presupuestos ni consejos legales y puedo equivocarme. No escribas aquí DNI, tarjetas ni cuentas bancarias. Para algo de tu pedido, escribe a Administración desde Mensajes.
+              Te explico cómo funciona la app. No veo tu cuenta, no doy presupuestos ni consejos legales y solo conozco lo básico de la app. No escribas aquí DNI, tarjetas ni cuentas bancarias. Para algo de tu pedido, escribe a Administración desde Mensajes.
             </Text>
           </View>
 
@@ -156,12 +149,15 @@ function Asistente({ visible, onCerrar }: { visible: boolean; onCerrar: () => vo
               </View>
             </View>
           ))}
-          {enviando && (
-            <View className="flex-row items-end gap-2">
-              <Bibo expresion="piensa" size={36} />
-              <View className="bg-white rounded-2xl px-4 py-3 border border-border">
-                <ActivityIndicator color={colors.action} />
-              </View>
+          {ultima?.rol === 'asistente' && (ultima.sugerencias?.length ?? 0) > 0 && (
+            <View className="gap-2 mt-1">
+              {ultima.sugerencias!.map((q) => (
+                <Pressable key={q} onPress={() => enviar(q)} accessibilityRole="button" className="bg-white rounded-full px-4 py-3 border border-border">
+                  <Text className="text-[14px] font-sansSemiBold" style={{ color: AZUL_TEXTO }}>
+                    {q}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
           )}
           {error !== null && (
@@ -174,16 +170,18 @@ function Asistente({ visible, onCerrar }: { visible: boolean; onCerrar: () => vo
               </View>
             </View>
           )}
-          {sugiereAdmin && !enviando && (
+          {sugiereAdmin && (
             <Pressable
               onPress={irAAdministracion}
               disabled={abriendo}
               accessibilityRole="button"
               accessibilityLabel="Escribir a Administración"
-              className="rounded-full items-center justify-center mt-1"
-              style={{ height: 44, backgroundColor: abriendo ? '#C9D3E3' : '#1951FC' }}
+              className="rounded-full items-center justify-center mt-1 bg-white border border-border"
+              style={{ height: 44, opacity: abriendo ? 0.6 : 1 }}
             >
-              <Text className="text-white text-sm font-sansBold">Escribir a Administración</Text>
+              <Text className="text-sm font-sansBold" style={{ color: AZUL_TEXTO }}>
+                Escribir a Administración
+              </Text>
             </Pressable>
           )}
         </ScrollView>
@@ -196,16 +194,15 @@ function Asistente({ visible, onCerrar }: { visible: boolean; onCerrar: () => vo
             placeholderTextColor={colors.inkMuted}
             multiline
             maxLength={MAX}
-            editable={!enviando}
-            accessibilityLabel="Tu pregunta"
+                        accessibilityLabel="Tu pregunta"
             style={{ flex: 1, maxHeight: 110, backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E1E8F2', paddingHorizontal: 14, paddingVertical: 10, fontSize: 15, color: '#0B1F35' }}
           />
           <Pressable
             onPress={() => enviar(texto)}
-            disabled={enviando || texto.trim() === ''}
+            disabled={texto.trim() === ''}
             accessibilityRole="button"
             accessibilityLabel="Enviar pregunta"
-            style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: enviando || texto.trim() === '' ? '#C9D3E3' : '#1951FC' }}
+            style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: texto.trim() === '' ? '#C9D3E3' : '#1951FC' }}
           >
             <Feather name="send" size={18} color="#FFFFFF" />
           </Pressable>
