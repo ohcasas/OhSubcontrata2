@@ -7,6 +7,7 @@
  * Mientras el catálogo esté apagado en Supabase (ajustes_catalogo.activo), no se muestra nada.
  */
 import { supabase } from './supabase';
+import { subirArchivoPrivado } from './storage';
 
 export type Modalidad = 'mano_obra_materiales' | 'solo_mano_obra';
 export type Acabado = 'unico' | 'basico' | 'medio' | 'alto';
@@ -142,21 +143,50 @@ export function validarDatosObra(d: DatosObra): string | null {
   if (/\d{9,}/.test(d.nota.replace(/[\s.-]/g, ''))) return 'No pongas teléfonos ni números largos en la nota.';
   return null;
 }
+/** Fotos de la obra (opcionales, hasta 6). Van a un almacén privado: solo las ven la persona y el equipo de 3B. */
+export type FotoSolicitud = { uri: string; nombre: string; mimeType: string };
+export type FotosEnvio = { archivos: FotoSolicitud[]; acepta: boolean };
+export const MAX_FOTOS = 6;
+const BUCKET_FOTOS = 'catalogo-fotos';
+
+/** Sube las fotos, ejecuta el envío y, si el envío falla, borra las fotos subidas para no dejar nada suelto. */
+async function conFotos<T>(fotos: FotosEnvio | undefined, enviar: (rutas: string[], acepta: boolean) => Promise<T>): Promise<T> {
+  if (!fotos || fotos.archivos.length === 0) return enviar([], false);
+  if (!fotos.acepta) throw new Error('Para enviar fotos tienes que aceptar que el equipo de 3B las vea.');
+  const { data: sesion } = await supabase.auth.getUser();
+  const uid = sesion.user?.id;
+  if (!uid) throw new Error('No autenticado');
+  const subidas: string[] = [];
+  try {
+    for (const f of fotos.archivos.slice(0, MAX_FOTOS)) {
+      subidas.push(await subirArchivoPrivado(BUCKET_FOTOS, uid, f.uri, f.mimeType, f.nombre));
+    }
+    return await enviar(subidas, true);
+  } catch (e) {
+    if (subidas.length > 0) await supabase.storage.from(BUCKET_FOTOS).remove(subidas).catch(() => undefined);
+    throw e;
+  }
+}
+
 const paramsObra = (d?: DatosObra) => ({
   p_cp: d && d.cp.trim() !== '' ? d.cp.trim() : null,
   p_localidad: d && d.localidad.trim() !== '' ? d.localidad.trim() : null,
   p_nota_obra: d && d.nota.trim() !== '' ? d.nota.trim() : null,
 });
 
-export async function enviarSolicitudCatalogo(lineas: LineaCesta[], obra?: DatosObra): Promise<string> {
-  const { data, error } = await supabase.rpc('catalogo_enviar_solicitud', {
-    p_tipo: 'catalogo',
-    p_modalidad: null,
-    p_lineas: lineasParaServidor(lineas),
-    ...paramsObra(obra),
+export async function enviarSolicitudCatalogo(lineas: LineaCesta[], obra?: DatosObra, fotos?: FotosEnvio): Promise<string> {
+  return conFotos(fotos, async (rutas, acepta) => {
+    const { data, error } = await supabase.rpc('catalogo_enviar_solicitud', {
+      p_tipo: 'catalogo',
+      p_modalidad: null,
+      p_lineas: lineasParaServidor(lineas),
+      p_fotos: rutas,
+      p_acepta_fotos: acepta,
+      ...paramsObra(obra),
+    });
+    if (error) throw error;
+    return data as string;
   });
-  if (error) throw error;
-  return data as string;
 }
 
 export async function enviarSolicitudPersonalizada(datos: {
@@ -165,17 +195,22 @@ export async function enviarSolicitudPersonalizada(datos: {
   superficie: number | null;
   plazo: PlazoProyecto | null;
   obra?: DatosObra;
+  fotos?: FotosEnvio;
 }): Promise<string> {
-  const { data, error } = await supabase.rpc('catalogo_enviar_solicitud', {
-    p_tipo: 'personalizado',
-    p_descripcion: datos.descripcion,
-    p_tipo_trabajo: datos.tipoTrabajo,
-    p_superficie: datos.superficie,
-    p_plazo: datos.plazo,
-    ...paramsObra(datos.obra),
+  return conFotos(datos.fotos, async (rutas, acepta) => {
+    const { data, error } = await supabase.rpc('catalogo_enviar_solicitud', {
+      p_tipo: 'personalizado',
+      p_descripcion: datos.descripcion,
+      p_tipo_trabajo: datos.tipoTrabajo,
+      p_superficie: datos.superficie,
+      p_plazo: datos.plazo,
+      p_fotos: rutas,
+      p_acepta_fotos: acepta,
+      ...paramsObra(datos.obra),
+    });
+    if (error) throw error;
+    return data as string;
   });
-  if (error) throw error;
-  return data as string;
 }
 /** Un proveedor escribe a 3B Conecta sobre una partida (o en general). No se envía ningún correo: lo ve Administración en el panel. */
 export async function contactarCatalogo(partidaId: string | null, mensaje: string): Promise<string> {
@@ -240,6 +275,7 @@ export type SolicitudCatalogo = {
   cp: string | null;
   localidad: string | null;
   nota_obra: string | null;
+  fotos: number;
   creada: string;
   /** Precio final que Administración ha escrito a mano (nunca se calcula). */
   precio_final: number | null;
@@ -263,4 +299,30 @@ export async function marcarSolicitudVista(id: string): Promise<void> {
 export async function cancelarSolicitud(id: string): Promise<void> {
   const { error } = await supabase.rpc('catalogo_cancelar_solicitud', { p_id: id });
   if (error) throw error;
+}
+
+// ───────────────────── Favoritos y pedido guardado (migración 0108) ─────────────────────
+export async function favoritosListar(): Promise<string[]> {
+  const { data, error } = await supabase.rpc('catalogo_favoritos_listar');
+  if (error) throw error;
+  return (data ?? []) as string[];
+}
+
+export async function favoritoPoner(partidaId: string, si: boolean): Promise<void> {
+  const { error } = await supabase.rpc('catalogo_favorito_poner', { p_partida: partidaId, p_si: si });
+  if (error) throw error;
+}
+
+export type LineaGuardada = { partida_id: string; acabado: Acabado; modalidad: Modalidad; cantidad: number };
+
+/** Solo viajan partida, acabado, modalidad y cantidad: nunca precios. Una lista vacía borra el pedido guardado. */
+export async function pedidoGuardar(lineas: LineaGuardada[]): Promise<void> {
+  const { error } = await supabase.rpc('catalogo_pedido_guardar', { p_lineas: lineas });
+  if (error) throw error;
+}
+
+export async function pedidoLeer(): Promise<LineaGuardada[]> {
+  const { data, error } = await supabase.rpc('catalogo_pedido_leer');
+  if (error) throw error;
+  return (data ?? []) as LineaGuardada[];
 }

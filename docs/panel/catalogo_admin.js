@@ -698,11 +698,16 @@ function catSolVentana(x, cont) {
   abrirVentana(`<h2>Solicitud de ${esc(x.persona || 'cliente')}</h2>${donde}${lin}
     <div class="cat-f" style="margin-top:12px"><div><label for="sol-est">Estado</label><select id="sol-est">${[['enviada', 'Recibida'], ['en_revision', 'En revisión'], ['publicada_como_obra', 'Publicada'], ['descartada', 'No publicada']].map((o) => `<option value="${o[0]}" ${o[0] === x.estado ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
       <div><label for="sol-precio">Precio final (€, lo escribes tú)</label><input type="text" inputmode="decimal" id="sol-precio" value="${x.precio_final == null ? '' : String(x.precio_final).replace('.', ',')}" /></div></div>
+    ${x.fotos ? `<p style="margin-top:10px"><button class="btn peq" id="sol-fotos-b">Ver las ${x.fotos} foto(s)</button> <span class="suave peq">Aceptadas por el cliente ${x.fotos_consentimiento ? esc(fechaHora(x.fotos_consentimiento)) : ''}. Solo para valorar la obra: no las descargues ni las compartas fuera de 3B.</span></p><div id="sol-fotos" style="display:flex;flex-wrap:wrap;gap:8px"></div>` : ''}
     <label for="sol-msg" style="display:block;margin-top:10px">Mensaje para el cliente (lo verá en la app, máx. 600)</label><textarea id="sol-msg" maxlength="600" rows="3" style="width:100%">${esc(x.mensaje || '')}</textarea>
     <label for="sol-nota" style="display:block;margin-top:10px">Nota interna (el cliente no la ve)</label><textarea id="sol-nota" maxlength="1000" rows="2" style="width:100%">${esc(x.notas_admin || '')}</textarea>
     <div class="cat-av" id="sol-av"></div>
     <p style="margin:12px 0 0"><button class="btn primario" id="sol-guardar">Guardar</button> <button class="btn" id="sol-cerrar">Cerrar</button></p>`);
   $('#sol-cerrar').onclick = cerrarVentana;
+  if (x.fotos) $('#sol-fotos-b').onclick = async (ev) => { ev.target.disabled = true; const caja = $('#sol-fotos'); caja.innerHTML = '<span class="suave">Cargando…</span>';
+    try { const rs = await sb.storage.from('catalogo-fotos').createSignedUrls(x.fotos_rutas || [], 600); if (rs.error) throw rs.error;
+      caja.innerHTML = (rs.data || []).filter((f) => f.signedUrl).map((f) => `<a href="${esc(f.signedUrl)}" target="_blank" rel="noopener noreferrer"><img src="${esc(f.signedUrl)}" alt="Foto de la obra" style="width:150px;height:150px;object-fit:cover;border-radius:10px" /></a>`).join('') || '<span class="suave">No se han podido cargar las fotos.</span>'; }
+    catch (e) { caja.innerHTML = ''; aviso(mensajeError(e), true); ev.target.disabled = false; } };
   $('#sol-guardar').onclick = async () => {
     const est = $('#sol-est').value, msg = $('#sol-msg').value.trim(), pr = $('#sol-precio').value.trim().replace(/\./g, '').replace(',', '.');
     const precio = pr === '' ? null : Number(pr);

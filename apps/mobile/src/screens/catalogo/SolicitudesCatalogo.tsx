@@ -157,6 +157,11 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
                     Obra en: {[s.cp, s.localidad].filter(Boolean).join(' ')}
                   </Text>
                 )}
+                {s.fotos > 0 && (
+                  <Text className="text-sm mb-1" style={{ color: '#0B1F35' }}>
+                    {s.fotos} {s.fotos === 1 ? 'foto enviada' : 'fotos enviadas'} (solo las ve el equipo de 3B)
+                  </Text>
+                )}
                 {s.nota_obra !== null && (
                   <Text className="text-sm mb-2" style={{ color: '#0B1F35' }}>
                     Nota: {s.nota_obra}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, Image, RefreshControl, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -12,6 +12,11 @@ import { mensajeDeError } from '../../services/peticiones';
 import { usePagosActivos } from '../../services/pagosActivos';
 import { iconoCatalogo } from './iconosCatalogo';
 import DatosObraForm from './DatosObraForm';
+import FotosForm from './FotosForm';
+
+const SIN_FOTOS: FotosEnvio = { archivos: [], acepta: false };
+const falloFotos = (f: FotosEnvio): string | null =>
+  f.archivos.length > 0 && !f.acepta ? 'Marca la casilla para aceptar que el equipo de 3B vea tus fotos, o quita las fotos.' : null;
 import { AZUL_TEXTO, CabeceraMarca, FondoLuz, SOMBRA_AZUL, Vidrio } from './cristal';
 import { CestaProvider, useCesta } from './CestaContext';
 import { cargarCatalogo, normalizar, type DatosCatalogo } from './catalogoDatos';
@@ -22,6 +27,7 @@ import {
   validarDatosObra,
   DATOS_OBRA_VACIOS,
   type DatosObra,
+  type FotosEnvio,
   enviarSolicitudPersonalizada,
   estimarCesta,
   listarPartidas,
@@ -466,6 +472,11 @@ function InicioFeed({
   const { datos, error, actualizando, actualizar } = useDatosCatalogo();
   const proveedores = useProveedores(!proveedor);
   const { anadida, rapido } = useRapido(onRapido);
+  const { favoritos } = useCesta();
+  const guardadas = useMemo(
+    () => Object.values(datos?.partidas ?? {}).flat().filter((p) => favoritos.has(p.id)),
+    [datos, favoritos],
+  );
 
   const filas = useMemo(
     () =>
@@ -552,6 +563,17 @@ function InicioFeed({
                 </Pressable>
               ))}
             </ScrollView>
+
+            {!proveedor && guardadas.length > 0 && (
+              <View className="mt-6">
+                <Text className="text-ink text-lg font-sansBold px-4 mb-2">Tus favoritos</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={SIN_FILTRO} style={{ paddingVertical: 4 }}>
+                  {guardadas.map((p) => (
+                    <TarjetaMini key={p.id} p={p} proveedor={proveedor} hecho={anadida === p.id} onAbrir={onAbrirPartida} onRapido={(x) => rapido(x)} />
+                  ))}
+                </ScrollView>
+              </View>
+            )}
 
             {filas.map(({ categoria, partidas }) => (
               <View key={categoria.codigo} className="mt-6">
@@ -1124,6 +1146,7 @@ function Detalle({
   onContactar: () => void;
   onCesta: () => void;
 }) {
+  const { favoritos, alternarFavorito } = useCesta();
   const acabados = useMemo(() => acabadosDe(partida), [partida]);
   const inicial = opcionRapida(partida);
   const [acabado, setAcabado] = useState<Acabado>(inicial?.acabado ?? acabados[0] ?? 'unico');
@@ -1141,6 +1164,18 @@ function Detalle({
       <View>
         <LinearGradient colors={['#BFE0FF', '#E4EEFF', '#F4F8FF']} style={{ paddingTop: 12 }}>
           <Atras onPress={onVolver} texto="Volver" />
+          {!proveedor && (
+            <Pressable
+              onPress={() => alternarFavorito(partida.id)}
+              accessibilityRole="button"
+              accessibilityLabel={favoritos.has(partida.id) ? 'Quitar de favoritos' : 'Guardar en favoritos'}
+              accessibilityState={{ selected: favoritos.has(partida.id) }}
+              hitSlop={8}
+              style={{ position: 'absolute', right: 16, top: 10, width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFFCC', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Ionicons name={favoritos.has(partida.id) ? 'heart' : 'heart-outline'} size={22} color={favoritos.has(partida.id) ? '#E5322D' : colors.ink} />
+            </Pressable>
+          )}
           <View className="items-center pb-3">
             <View pointerEvents="none" style={{ position: 'absolute', bottom: 6, width: 140, height: 18, borderRadius: 70, backgroundColor: 'rgba(25,81,252,0.18)' }} />
             <Flotante clave={partida.icono} categoria={partida.categoria} size={120} />
@@ -1235,6 +1270,7 @@ function Presupuesto({
   const [cargando, setCargando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [obra, setObra] = useState<DatosObra>(DATOS_OBRA_VACIOS);
+  const [fotos, setFotos] = useState<FotosEnvio>(SIN_FOTOS);
   const [error, setError] = useState<string | null>(null);
 
   // El servidor calcula la estimación cada vez que cambia el pedido (esta app nunca envía precios)
@@ -1260,7 +1296,7 @@ function Presupuesto({
   }, [calcular]);
 
   const enviar = async () => {
-    const fallo = validarDatosObra(obra);
+    const fallo = validarDatosObra(obra) ?? falloFotos(fotos);
     if (fallo !== null) {
       setError(fallo);
       return;
@@ -1268,7 +1304,7 @@ function Presupuesto({
     setEnviando(true);
     setError(null);
     try {
-      await enviarSolicitudCatalogo(cesta, obra);
+      await enviarSolicitudCatalogo(cesta, obra, fotos);
       onEnviado();
     } catch (e) {
       setError(mensajeDeError(e));
@@ -1337,6 +1373,7 @@ function Presupuesto({
               })}
             </View>
             <DatosObraForm valor={obra} onCambio={setObra} />
+            <FotosForm valor={fotos} onCambio={setFotos} />
             <View className="bg-actionTint rounded-2xl p-3 mt-4 flex-row gap-2 items-start">
               <Feather name="info" size={16} color={colors.action} style={{ marginTop: 2 }} />
               <Text className="text-ink text-[13px] flex-1">{AVISO_ESTIMACION}</Text>
@@ -1519,6 +1556,7 @@ function Personalizado({ onVolver, onEnviado }: { onVolver: () => void; onEnviad
   const [superficie, setSuperficie] = useState('');
   const [plazo, setPlazo] = useState<PlazoProyecto | null>('sin_prisa');
   const [obra, setObra] = useState<DatosObra>(DATOS_OBRA_VACIOS);
+  const [fotos, setFotos] = useState<FotosEnvio>(SIN_FOTOS);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1533,14 +1571,14 @@ function Personalizado({ onVolver, onEnviado }: { onVolver: () => void; onEnviad
       setError('La superficie debe ser un número mayor que cero.');
       return;
     }
-    const fallo = validarDatosObra(obra);
+    const fallo = validarDatosObra(obra) ?? falloFotos(fotos);
     if (fallo !== null) {
       setError(fallo);
       return;
     }
     setEnviando(true);
     try {
-      await enviarSolicitudPersonalizada({ descripcion: descripcion.trim(), tipoTrabajo: tipo, superficie: m2, plazo, obra });
+      await enviarSolicitudPersonalizada({ descripcion: descripcion.trim(), tipoTrabajo: tipo, superficie: m2, plazo, obra, fotos });
       onEnviado();
     } catch (e) {
       setError(mensajeDeError(e));
@@ -1590,6 +1628,7 @@ function Personalizado({ onVolver, onEnviado }: { onVolver: () => void; onEnviad
         <Chips opciones={PLAZOS} valor={plazo} onCambiar={setPlazo} />
 
         <DatosObraForm valor={obra} onCambio={setObra} />
+        <FotosForm valor={fotos} onCambio={setFotos} />
 
         <Pressable
           onPress={enviar}
