@@ -580,10 +580,6 @@ export default function ObrasScreen() {
                 </View>
               )}
 
-              {item.descripcion !== null && (
-                <Text className="text-inkMuted text-xs mt-3 leading-relaxed">{item.descripcion}</Text>
-              )}
-
               <View className="flex-row justify-between items-center mt-3 pt-3 border-t border-border">
                 <View className="flex-row items-center gap-1 flex-1 pr-2">
                   <Feather name="calendar" size={13} color={colors.inkMuted} />
