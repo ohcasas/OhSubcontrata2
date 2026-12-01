@@ -7,6 +7,7 @@ import AnimatedTabBar from '../components/AnimatedTabBar';
 import MisPeticionesScreen from '../screens/peticiones/MisPeticionesScreen';
 import PeticionesTab from '../screens/catalogo/PeticionesTab';
 import PerfilScreen from '../screens/perfil/PerfilScreen';
+import TablonScreen from '../screens/conecta/TablonScreen';
 import { BuscarScreen, InicioScreen, PedidoScreen, ProveedoresScreen } from '../screens/catalogo/CatalogoTabs';
 import { CestaProvider } from '../screens/catalogo/CestaContext';
 import { catalogoActivo } from '../services/catalogo';
@@ -19,6 +20,7 @@ const ICONOS = {
   Pedido: 'shopping-bag',
   Proveedores: 'users',
   Peticiones: 'clipboard',
+  Tablon: 'layout',
   Perfil: 'user',
 } as const;
 
@@ -69,6 +71,7 @@ function Navegador({ conCatalogo }: { conCatalogo: boolean }) {
       {conCatalogo && <Tab.Screen name="Buscar" component={BuscarScreen} />}
       {conCatalogo && <Tab.Screen name="Pedido" component={PedidoScreen} />}
       {conCatalogo && <Tab.Screen name="Proveedores" component={ProveedoresScreen} />}
+      <Tab.Screen name="Tablon">{() => <TablonScreen rol="particular" />}</Tab.Screen>
       <Tab.Screen name="Peticiones" component={conCatalogo ? PeticionesTab : MisPeticionesScreen} />
       <Tab.Screen name="Perfil" component={PerfilScreen} />
     </Tab.Navigator>

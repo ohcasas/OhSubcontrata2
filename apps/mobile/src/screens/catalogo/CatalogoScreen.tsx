@@ -12,6 +12,7 @@ import { mensajeDeError } from '../../services/peticiones';
 import { usePagosActivos } from '../../services/pagosActivos';
 import { iconoCatalogo } from './iconosCatalogo';
 import DatosObraForm from './DatosObraForm';
+import NovedadesEntrada from './NovedadesEntrada';
 import FotosForm from './FotosForm';
 
 const SIN_FOTOS: FotosEnvio = { archivos: [], acepta: false };
@@ -563,6 +564,8 @@ function InicioFeed({
                 </Pressable>
               ))}
             </ScrollView>
+
+            <NovedadesEntrada />
 
             {!proveedor && guardadas.length > 0 && (
               <View className="mt-6">

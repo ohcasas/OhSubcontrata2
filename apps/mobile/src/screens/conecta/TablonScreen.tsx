@@ -9,6 +9,7 @@ import BuscadorFiltros from '../../components/BuscadorFiltros';
 import { coincide } from '../../utils/texto';
 import MenuDenuncia from '../../components/MenuDenuncia';
 import { useBloqueados } from '../../services/moderacion';
+import NovedadesEntrada from '../catalogo/NovedadesEntrada';
 
 type Publicacion = {
   id: string;
@@ -29,6 +30,8 @@ const ETIQUETA_TIPO: Record<string, string> = { necesidad: 'Necesidad', aviso: '
 // userId es opcional: solo lo necesita quien PUBLICA. Los Oficios solo leen el Tablón.
 export default function TablonScreen({ rol, userId }: { rol: string; userId?: string }) {
   const puedePublicar = rol === 'promotor' || rol === 'constructora' || rol === 'administrador';
+  // Particulares, técnicos y referidores ven el Tablón pero no los teléfonos ni correos que publican los profesionales
+  const verContacto = rol !== 'particular' && rol !== 'tecnico' && rol !== 'referidor';
   const tipoAPublicar: 'necesidad' | 'aviso' = rol === 'administrador' ? 'aviso' : 'necesidad';
 
   const [publicaciones, setPublicaciones] = useState<Publicacion[]>([]);
@@ -148,6 +151,10 @@ export default function TablonScreen({ rol, userId }: { rol: string; userId?: st
             <Text className="text-error text-sm flex-1">{error}</Text>
           </View>
         )}
+
+        <View style={{ marginBottom: 12 }}>
+          <NovedadesEntrada margen={0} arriba={0} />
+        </View>
 
         {puedePublicar && (
           <View>
@@ -335,10 +342,10 @@ export default function TablonScreen({ rol, userId }: { rol: string; userId?: st
                 </View>
                 <View className="flex-row items-center flex-wrap gap-x-3 gap-y-1 mt-1.5 pt-2 border-t border-border">
                   <Text className="text-inkMuted text-[11px]">{pub.profiles?.nombre_completo ?? '3B Conecta'}</Text>
-                  {pub.contacto_telefono !== null && (
+                  {verContacto && pub.contacto_telefono !== null && (
                     <Text className="text-action text-[11px] font-sansSemiBold">{pub.contacto_telefono}</Text>
                   )}
-                  {pub.contacto_email !== null && (
+                  {verContacto && pub.contacto_email !== null && (
                     <Text className="text-action text-[11px] font-sansSemiBold">{pub.contacto_email}</Text>
                   )}
                 </View>

@@ -47,6 +47,7 @@ export type SubcontratistaTabParamList = {
 
 export type ReferidorTabParamList = {
   Recomienda: undefined;
+  Tablon: undefined;
   Perfil: undefined;
 };
 
@@ -62,6 +63,7 @@ export type ParticularTabParamList = {
 
 export type TecnicoTabParamList = {
   Visitas: undefined;
+  Tablon: undefined;
   Perfil: undefined;
 };
 
