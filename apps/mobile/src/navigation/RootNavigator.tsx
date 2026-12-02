@@ -24,6 +24,9 @@ import TecnicoTabs from './TecnicoTabs';
 import AdminTabs from './AdminTabs';
 import DetalleObraScreen from '../screens/obras/DetalleObraScreen';
 import NotificacionesScreen from '../screens/notificaciones/NotificacionesScreen';
+import AvisosAjustesScreen from '../screens/avisos/AvisosAjustesScreen';
+import ValorarObraScreen from '../screens/resenas/ValorarObraScreen';
+import ResenasEmpresaScreen from '../screens/resenas/ResenasEmpresaScreen';
 import GremioDetalleScreen from '../screens/admin/GremioDetalleScreen';
 import AdminObraDetalleScreen from '../screens/admin/AdminObraDetalleScreen';
 import TarjetaComisionFlotante from '../components/TarjetaComisionFlotante';
@@ -216,8 +219,9 @@ export default function RootNavigator() {
   // La campana de notificaciones (en el Perfil, Recomienda, etc.) navega a
   // esta pantalla. Tiene que estar registrada en TODOS los perfiles que
   // enseñan la campana, no solo en Oficios.
-  const pantallaNotificaciones = (
+  const pantallaNotificaciones = [
     <Stack.Screen
+      key="Notificaciones"
       name="Notificaciones"
       component={NotificacionesScreen}
       options={{
@@ -225,8 +229,20 @@ export default function RootNavigator() {
         title: 'Notificaciones',
         ...estiloCabecera,
       }}
-    />
-  );
+    />,
+    <Stack.Screen
+      key="AvisosAjustes"
+      name="AvisosAjustes"
+      component={AvisosAjustesScreen}
+      options={{ headerShown: true, title: 'Avisos', ...estiloCabecera }}
+    />,
+  ];
+
+  // Reseñas de obras cerradas: solo las usa la persona particular (el servidor también lo comprueba).
+  const pantallasResenas = [
+    <Stack.Screen key="ValorarObra" name="ValorarObra" component={ValorarObraScreen} options={{ headerShown: true, title: 'Valorar obra', ...estiloCabecera }} />,
+    <Stack.Screen key="ResenasEmpresa" name="ResenasEmpresa" component={ResenasEmpresaScreen} options={{ headerShown: true, title: 'Reseñas', ...estiloCabecera }} />,
+  ];
 
   // Documentación de la cuenta y de sus trabajadores (subir, renovar, ver). Se abre desde el Perfil.
   const opcionesDocumentos = (titulo: string) => ({
@@ -317,6 +333,7 @@ export default function RootNavigator() {
           <>
             <Stack.Screen name="AppParticular" component={ParticularTabs} />
             {pantallaNotificaciones}
+            {pantallasResenas}
             {pantallasChat}
             {pantallasAyuda}
           </>

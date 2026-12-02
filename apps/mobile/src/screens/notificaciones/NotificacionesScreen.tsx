@@ -15,7 +15,7 @@ type Notificacion = {
   tipo: string;
   titulo: string;
   cuerpo: string;
-  datos: { obra_id?: string } | null;
+  datos: { obra_id?: string; obra?: string } | null;
   leida: boolean;
   created_at: string;
 };
@@ -30,7 +30,31 @@ const ICONO_POR_TIPO: Record<string, { icono: NombreIcono; color: string }> = {
   nueva_obra_especialidad: { icono: 'tag', color: colors.action },
   canje_completado: { icono: 'gift', color: colors.success },
   canje_cancelado: { icono: 'gift', color: colors.error },
+  peticion_publicada: { icono: 'check-circle', color: colors.success },
+  peticion_info: { icono: 'help-circle', color: colors.action },
+  peticion_visita: { icono: 'calendar', color: colors.action },
+  peticion_rechazada: { icono: 'x-circle', color: colors.error },
+  peticion_catalogo: { icono: 'shopping-bag', color: colors.action },
+  mensaje_peticion: { icono: 'message-circle', color: colors.action },
+  novedad_contenido: { icono: 'zap', color: colors.gold },
+  resena_aprobada: { icono: 'star', color: colors.gold },
+  resena_cambios: { icono: 'edit-3', color: colors.action },
+  resena_rechazada: { icono: 'star', color: colors.error },
 };
+
+type Filtro = 'todos' | 'peticiones' | 'mensajes' | 'novedades';
+const FILTROS: { id: Filtro; texto: string }[] = [
+  { id: 'todos', texto: 'Todos' },
+  { id: 'peticiones', texto: 'Peticiones' },
+  { id: 'mensajes', texto: 'Mensajes' },
+  { id: 'novedades', texto: 'Novedades' },
+];
+function categoria(tipo: string): Filtro | null {
+  if (tipo.startsWith('peticion') || tipo.startsWith('visita')) return 'peticiones';
+  if (tipo.startsWith('mensaje') || tipo.startsWith('resena')) return 'mensajes';
+  if (tipo.startsWith('novedad')) return 'novedades';
+  return null;
+}
 
 function hace(fechaIso: string): string {
   const min = Math.round((Date.now() - Date.parse(fechaIso)) / 60000);
@@ -49,6 +73,7 @@ export default function NotificacionesScreen() {
   const [refrescando, setRefrescando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const primeraCarga = useRef(true);
+  const [filtro, setFiltro] = useState<Filtro>('todos');
 
   const cargar = useCallback(async () => {
     setError(null);
@@ -90,6 +115,12 @@ export default function NotificacionesScreen() {
     marcarLeida(n);
     if ((n.tipo === 'recordatorio_oferta' || n.tipo === 'nueva_obra_especialidad') && n.datos?.obra_id) {
       navigation.navigate('DetalleObra', { obraId: n.datos.obra_id });
+    } else if (n.tipo.startsWith('resena_') && (n.datos?.obra_id ?? n.datos?.obra)) {
+      navigation.navigate('ValorarObra', { obraId: (n.datos?.obra_id ?? n.datos?.obra) as string });
+    } else if (n.tipo.startsWith('peticion') || n.tipo === 'mensaje_peticion') {
+      navigation.navigate('AppParticular', { screen: 'Peticiones' });
+    } else if (n.tipo === 'novedad_contenido') {
+      navigation.navigate('AppParticular', { screen: 'Inicio' });
     } else if (n.tipo.startsWith('postulacion_') || n.tipo.startsWith('obra_')) {
       navigation.navigate('AppSubcontratista', { screen: 'Postulaciones' });
     } else if (n.tipo === 'nivel_subido' || n.tipo.startsWith('canje_')) {
@@ -106,6 +137,7 @@ export default function NotificacionesScreen() {
   }
 
   const hayNoLeidas = items.some((n) => !n.leida);
+  const visibles = filtro === 'todos' ? items : items.filter((n) => categoria(n.tipo) === filtro);
 
   return (
     <View className="flex-1 bg-canvas">
@@ -117,7 +149,7 @@ export default function NotificacionesScreen() {
       )}
 
       <FlatList
-        data={items}
+        data={visibles}
         keyExtractor={(n) => n.id}
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
         refreshControl={
@@ -132,11 +164,35 @@ export default function NotificacionesScreen() {
           />
         }
         ListHeaderComponent={
-          hayNoLeidas ? (
-            <Pressable onPress={marcarTodas} className="self-end mb-3">
-              <Text className="text-action text-xs font-sansBold">Marcar todas como leídas</Text>
-            </Pressable>
-          ) : null
+          <View className="mb-3">
+            <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+              {FILTROS.map((f) => {
+                const on = filtro === f.id;
+                return (
+                  <Pressable
+                    key={f.id}
+                    onPress={() => setFiltro(f.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    className={`rounded-full px-3.5 py-2 border ${on ? 'bg-action border-action' : 'bg-surface border-border'}`}
+                  >
+                    <Text className={`text-[13px] font-sansBold ${on ? 'text-white' : 'text-ink'}`}>{f.texto}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View className="flex-row items-center justify-between mt-3">
+              <Pressable onPress={() => navigation.navigate('AvisosAjustes')} accessibilityRole="button" className="flex-row items-center" style={{ gap: 6 }}>
+                <Feather name="settings" size={14} color={colors.action} />
+                <Text className="text-action text-xs font-sansBold">Ajustes de avisos</Text>
+              </Pressable>
+              {hayNoLeidas && (
+                <Pressable onPress={marcarTodas}>
+                  <Text className="text-action text-xs font-sansBold">Marcar todas como leídas</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         ListEmptyComponent={
