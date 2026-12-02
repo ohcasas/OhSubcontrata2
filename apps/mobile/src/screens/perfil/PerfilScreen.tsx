@@ -28,6 +28,8 @@ import CuentaCobro from '../../components/CuentaCobro';
 import HistorialPagos from '../../components/HistorialPagos';
 import UsuariosBloqueados from '../../components/UsuariosBloqueados';
 import { olvidarBloqueos } from '../../services/moderacion';
+import { AsistenteBibo } from '../catalogo/AsistenteAyuda';
+import { asistenteActivo } from '../../services/asistente';
 import { usePagosActivos } from '../../services/pagosActivos';
 import PerfilPorRol from './PerfilPorRol';
 import PerfilHero from '../../components/perfil/PerfilHero';
@@ -132,6 +134,15 @@ export default function PerfilScreen() {
   const [refrescando, setRefrescando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rol, setRol] = useState<string | null>(null);
+  const [biboActivo, setBiboActivo] = useState(false);
+  const [biboAbierto, setBiboAbierto] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    asistenteActivo().then((v) => vivo && setBiboActivo(v));
+    return () => {
+      vivo = false;
+    };
+  }, []);
   // Las cifras de obras/homologación, la documentación y el historial de
   // obras son de los Oficios (subcontratistas). El resto de perfiles de
   // 3B Conecta no los usan, así que no se les enseñan.
@@ -584,6 +595,33 @@ export default function PerfilScreen() {
         {pagosActivos && rol !== null && !['referidor', 'tecnico'].includes(rol) && (
           <HistorialPagos rol={esSubcontratista ? 'oficio' : 'cliente'} />
         )}
+
+        {/* Agenda y ayuda: para todos los roles. Bibo solo se ofrece si Administración ha encendido el asistente. */}
+        <View className="bg-white/90 rounded-2xl border border-white mt-3 overflow-hidden shadow-lg shadow-blue-700/20">
+          <Pressable onPress={() => navigation.navigate('Agenda')} className="flex-row items-center px-4 py-3.5" accessibilityRole="button">
+            <View className="w-8 h-8 rounded-lg bg-actionTint items-center justify-center mr-3">
+              <Feather name="calendar" size={16} color={colors.action} />
+            </View>
+            <View className="flex-1">
+              <Text className="text-ink text-sm font-sansBold">Agenda</Text>
+              <Text className="text-inkMuted text-xs mt-0.5">Visitas, fechas de obra y recordatorios</Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={colors.inkMuted} />
+          </Pressable>
+          {biboActivo && (
+            <Pressable onPress={() => setBiboAbierto(true)} className="flex-row items-center px-4 py-3.5 border-t border-border" accessibilityRole="button">
+              <View className="w-8 h-8 rounded-lg bg-actionTint items-center justify-center mr-3">
+                <Feather name="help-circle" size={16} color={colors.action} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-ink text-sm font-sansBold">Ayuda con Bibo</Text>
+                <Text className="text-inkMuted text-xs mt-0.5">Dudas sobre la app, según tu tipo de cuenta</Text>
+              </View>
+              <Feather name="chevron-right" size={18} color={colors.inkMuted} />
+            </Pressable>
+          )}
+        </View>
+        {biboActivo && <AsistenteBibo visible={biboAbierto} onCerrar={() => setBiboAbierto(false)} rol={rol ?? undefined} />}
 
         {/* Documentación: renovar los documentos de la cuenta y gestionar a los trabajadores */}
         {rol !== null && rol !== 'particular' && rol !== 'tecnico' && (

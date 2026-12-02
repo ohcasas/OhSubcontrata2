@@ -97,6 +97,10 @@ export type RootStackParamList = {
   ResenasEmpresa: { empresaId: string };
   PerfilPublico: { empresaId: string };
   PerfilPublicoEditar: undefined;
+  Agenda: undefined;
+  AgendaNuevo: { obraId?: string } | undefined;
+  AgendaAjustes: undefined;
+  AgendaObra: { obraId: string };
   Chat: { conversacionId: string; nombre: string; tipo: 'privado' | 'soporte'; otroId: string | null };
   Mensajes: undefined;
   ChatNuevo: undefined;
