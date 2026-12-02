@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>Perfil — 3B Conecta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root { --canvas:#F8FAFD; --surface:#FFFFFF; --ink:#0B1F35; --ink-muted:#52657A; --action:#0057FF; --success:#197A55; --success-tint:#E4F5ED; --error:#B33A3A; --error-tint:#FCE8E8; --border:#D7E0EB; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--canvas); color:var(--ink);
+    font-family:'DM Sans', system-ui, sans-serif; padding:24px; }
+  .tarjeta { max-width:400px; width:100%; background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:32px 26px; }
+  .wordmark { font-size:11px; font-weight:700; letter-spacing:2px; color:var(--ink-muted); text-transform:uppercase; text-align:center; margin-bottom:14px; }
+  h1 { font-size:22px; font-weight:700; margin:0 0 8px; text-align:center; }
+  p { font-size:15px; color:var(--ink-muted); line-height:1.5; margin:0 0 16px; text-align:center; }
+  label { display:block; font-size:13px; font-weight:600; margin:14px 0 6px; }
+  input { width:100%; font:inherit; font-size:16px; color:var(--ink); padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+  input:focus { outline:2px solid var(--action); outline-offset:1px; }
+  button { width:100%; margin-top:20px; font:inherit; font-size:15px; font-weight:700; color:#fff; background:var(--action); border:0; border-radius:12px; padding:14px; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:default; }
+  .mensaje { border-radius:12px; padding:12px 14px; font-size:14px; margin-top:14px; display:none; }
+  .mensaje.error { display:block; background:var(--error-tint); color:var(--error); }
+  .icono { width:56px; height:56px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:28px; margin:0 auto 18px; }
+  .icono.ok { background:var(--success-tint); color:var(--success); }
+  .icono.ko { background:var(--error-tint); color:var(--error); }
+  .oculto { display:none; }
+
+  .tarjeta { max-width:460px; text-align:left; }
+  .nombre { font-size:22px; font-weight:700; margin:0 0 4px; text-align:left; }
+  .meta { font-size:14px; color:var(--ink-muted); margin:0 0 12px; text-align:left; }
+  .sello { display:inline-block; font-size:12px; font-weight:700; color:var(--success); background:var(--success-tint); border-radius:10px; padding:5px 9px; margin:0 6px 12px 0; }
+  .texto { text-align:left; color:var(--ink); }
+  .nota { font-size:12.5px; color:var(--ink-muted); text-align:left; margin-top:18px; }
+</style>
+</head>
+<body>
+<main class="tarjeta" id="tarjeta" aria-live="polite">
+  <div class="wordmark">3B Conecta</div>
+  <p id="cargando">Cargando…</p>
+</main>
+<script>
+  // Perfil público de una empresa (migración 0116). La clave anon es pública por diseño; lo que protege los datos
+  // es la función perfil_publico_web, que devuelve vacío si la web está apagada o la empresa no ha dado su permiso.
+  // No se muestran teléfono ni correo. Todo el texto se inserta con textContent (nunca como HTML).
+  var SUPABASE_URL = 'https://vvghqtwwrwdtekropavo.supabase.co';
+  var ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ2Z2hxdHd3cndkdGVrcm9wYXZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwNTQ5MDMsImV4cCI6MjEwNTYzMDkwM30.LD89u9ahLTudw_h_P_d8qwUC7F8ullxocunORCXePLU';
+  var id = new URLSearchParams(window.location.search).get('e');
+  var caja = document.getElementById('tarjeta');
+
+  function el(tag, cls, txt) { var n = document.createElement(tag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; }
+  function noDisponible() {
+    caja.replaceChildren(el('div', 'wordmark', '3B Conecta'), el('h1', 'nombre', 'Este perfil no está disponible'),
+      el('p', 'meta', 'Puede que la empresa no lo haya publicado todavía.'));
+  }
+
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) { noDisponible(); }
+  else {
+    fetch(SUPABASE_URL + '/rest/v1/rpc/perfil_publico_web', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY },
+      body: JSON.stringify({ p_empresa: id })
+    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
+      if (!p) return noDisponible();
+      var hijos = [el('div', 'wordmark', '3B Conecta'), el('h1', 'nombre', p.nombre)];
+      var meta = [p.oficio, p.zona].filter(Boolean).join(' · ');
+      if (meta) hijos.push(el('p', 'meta', meta));
+      hijos.push(el('span', 'sello', 'Cuenta verificada por 3B'));
+      if (p.presentacion) hijos.push(el('p', 'texto', p.presentacion));
+      var datos = [];
+      if (p.obras_realizadas !== null && p.obras_realizadas !== undefined) datos.push(p.obras_realizadas + (p.obras_realizadas === 1 ? ' obra realizada' : ' obras realizadas'));
+      if (p.resenas_total) datos.push(String(p.resenas_media).replace('.', ',') + ' de 5 · ' + p.resenas_total + (p.resenas_total === 1 ? ' reseña verificada' : ' reseñas verificadas'));
+      if (datos.length) hijos.push(el('p', 'meta', datos.join(' · ')));
+      hijos.push(el('p', 'nota', 'Para contactar con esta empresa, descarga la app 3B Conecta. El teléfono y el correo no se muestran. La valoración es solo informativa.'));
+      caja.replaceChildren.apply(caja, hijos);
+    }).catch(noDisponible);
+  }
+</script>
+</body>
+</html>

@@ -22,6 +22,7 @@ import { usePagosActivos } from '../../services/pagosActivos';
 import { subirArchivoPrivado, obtenerUrlFirmada } from '../../services/storage';
 import { colors } from '../../design-system/tokens';
 import BotonDegradado from '../../components/BotonDegradado';
+import DetallesOferta from '../ofertas/DetallesOferta';
 import type { RootStackParamList } from '../../navigation/types';
 import ObraImagePlaceholder from '../../components/ObraImagePlaceholder';
 import { esPrioritaria, textoDuracion } from '../../utils/plazos';
@@ -581,6 +582,9 @@ export default function DetalleObraScreen() {
               <Text className="text-inkMuted text-xs mt-2">
                 Tu oferta: {formatearMoneda(postulacionExistente.oferta_economica, obra.moneda)}
               </Text>
+              {(postulacionExistente.estado === 'enviada' || postulacionExistente.estado === 'en_revision') && (
+                <DetallesOferta postulacionId={postulacionExistente.id} />
+              )}
               {postulacionExistente.estado === 'rechazada' && postulacionExistente.motivo_rechazo !== null && (
                 <Text className="text-inkMuted text-xs mt-1">
                   Motivo: {postulacionExistente.motivo_rechazo}

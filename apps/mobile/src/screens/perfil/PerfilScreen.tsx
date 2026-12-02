@@ -603,6 +603,21 @@ export default function PerfilScreen() {
             </Pressable>
             {rol !== 'referidor' && (
               <Pressable
+                onPress={() => navigation.navigate('PerfilPublicoEditar')}
+                className="flex-row items-center px-4 py-3.5 border-t border-border"
+              >
+                <View className="w-8 h-8 rounded-lg bg-actionTint items-center justify-center mr-3">
+                  <Feather name="globe" size={16} color={colors.action} />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-ink text-sm font-sansBold">Mi perfil público</Text>
+                  <Text className="text-inkMuted text-xs mt-0.5">Lo que ven otras personas de tu empresa</Text>
+                </View>
+                <Feather name="chevron-right" size={18} color={colors.inkMuted} />
+              </Pressable>
+            )}
+            {rol !== 'referidor' && (
+              <Pressable
                 onPress={() => navigation.navigate('MisTrabajadores')}
                 className="flex-row items-center px-4 py-3.5 border-t border-border"
               >

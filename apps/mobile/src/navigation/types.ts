@@ -95,6 +95,8 @@ export type RootStackParamList = {
   AvisosAjustes: undefined;
   ValorarObra: { obraId: string };
   ResenasEmpresa: { empresaId: string };
+  PerfilPublico: { empresaId: string };
+  PerfilPublicoEditar: undefined;
   Chat: { conversacionId: string; nombre: string; tipo: 'privado' | 'soporte'; otroId: string | null };
   Mensajes: undefined;
   ChatNuevo: undefined;
