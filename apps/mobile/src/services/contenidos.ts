@@ -1,4 +1,5 @@
 /** Novedades e inspiración de 3B Conecta (migración 0112): obras realizadas, consejos y novedades que publica el equipo desde el panel. */
+import { Share } from 'react-native';
 import { supabase } from './supabase';
 
 export type TipoContenido = 'obra' | 'consejo' | 'novedad';
@@ -46,4 +47,32 @@ export function fechaLarga(f: string): string {
 export function esReciente(f: string): boolean {
   const d = aFecha(f);
   return !Number.isNaN(d.getTime()) && Date.now() - d.getTime() < 7 * 24 * 3600 * 1000;
+}
+
+/** Enlace público de un contenido (página estática de 3bconecta.com). No lleva nombre, cuenta ni teléfono: solo el identificador del contenido. */
+export function urlCompartir(id: string): string {
+  return `https://3bconecta.com/novedad.html?id=${encodeURIComponent(id)}`;
+}
+
+/** ¿Se puede enseñar el botón «Compartir»? (migración 0120). Ante cualquier fallo, no se enseña. */
+export async function esCompartible(id: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('contenido_es_compartible', { p_id: id });
+    return !error && data === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Abre la hoja de compartir del móvil. Solo cuenta «compartida» si la persona llegó a enviarla. */
+export async function compartirContenido(c: Pick<Contenido, 'id' | 'titulo'>): Promise<void> {
+  const url = urlCompartir(c.id);
+  const res = await Share.share({ message: `He visto esto en 3B Conecta: ${c.titulo}\n${url}` });
+  if (res.action === Share.sharedAction) {
+    try {
+      await supabase.rpc('contenido_compartido_registrar', { p_id: c.id, p_evento: 'compartir' });
+    } catch {
+      /* el recuento no debe estropear el compartir */
+    }
+  }
 }

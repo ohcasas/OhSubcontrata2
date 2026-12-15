@@ -4,7 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../design-system/tokens';
-import { cargarContenidos, ETIQUETA_TIPO, esReciente, fechaLarga, PORTADA_TIPO, urlImagen, type Contenido, type TipoContenido } from '../../services/contenidos';
+import { cargarContenidos, compartirContenido, esCompartible, ETIQUETA_TIPO, esReciente, fechaLarga, PORTADA_TIPO, urlImagen, type Contenido, type TipoContenido } from '../../services/contenidos';
 
 const FILTROS: { clave: TipoContenido | 'todo'; etiqueta: string }[] = [
   { clave: 'todo', etiqueta: 'Todo' },
@@ -72,6 +72,12 @@ function Detalle({ c, onCerrar }: { c: Contenido; onCerrar: () => void }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [pagina, setPagina] = useState(0);
+  const [compartible, setCompartible] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    esCompartible(c.id).then((v) => { if (vivo) setCompartible(v); });
+    return () => { vivo = false; };
+  }, [c.id]);
   return (
     <View style={{ flex: 1, backgroundColor: '#F2F7FF' }}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
@@ -113,6 +119,21 @@ function Detalle({ c, onCerrar }: { c: Contenido; onCerrar: () => void }) {
             </Text>
           ) : null}
           <Text style={{ color: '#2B4260', fontSize: 13, marginTop: 24 }}>Publicado por 3B Conecta</Text>
+          {compartible ? (
+            <View style={{ marginTop: 20 }}>
+              <Pressable
+                onPress={() => { compartirContenido(c).catch(() => {}); }}
+                accessibilityRole="button"
+                accessibilityLabel="Compartir esta novedad"
+                accessibilityHint="Abre las opciones para enviar el enlace. El enlace no lleva tu nombre ni tu cuenta."
+                style={{ height: 48, borderRadius: 24, backgroundColor: '#1951FC', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+              >
+                <Feather name="share-2" size={18} color="#FFFFFF" />
+                <Text style={{ color: '#FFFFFF', fontSize: 16 }} className="font-sansBold">Compartir</Text>
+              </Pressable>
+              <Text style={{ color: '#2B4260', fontSize: 12.5, marginTop: 8, textAlign: 'center' }}>El enlace no lleva tu nombre, tu cuenta ni tu teléfono.</Text>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
       <Pressable
