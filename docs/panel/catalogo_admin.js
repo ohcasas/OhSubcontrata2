@@ -1,4 +1,4 @@
-// Catalogo de particulares: alta manual de partidas y precios. Requiere las migraciones 0094, 0101, 0102 y 0104.
+// Catalogo de particulares: alta manual de partidas y precios. Requiere las migraciones 0094, 0101, 0102 y 0104 (y la 0121 para las fotos de partida).
 // Cada partida tiene precio por acabado (basico, medio, alto) y por modalidad (con materiales / sin materiales).
 // Nada se ve en la app hasta que se marca «Publicada». El interruptor general del catalogo NO se cambia desde aqui.
 const CAT_ACAB = [['basico', 'Básico'], ['medio', 'Medio'], ['alto', 'Alto']];
@@ -100,12 +100,23 @@ function catVisibles() {
   return l;
 }
 
+// Fotos de partida (migración 0121): el listado no las trae, se piden aparte. Si la migración aún no está, todo sigue igual.
+async function catListarConFotos() {
+  const l = await rpc('panel_cat_listar');
+  try { const im = await rpc('panel_cat_imagenes'); const m = new Map((im || []).map((x) => [x.id, x.imagen_path])); l.forEach((p) => { p.imagen_path = m.get(p.id) || null; }); } catch (e) { /* sin 0121 */ }
+  return l;
+}
+const catUrlFoto = (ruta) => sb.storage.from('catalogo-imagenes').getPublicUrl(ruta).data.publicUrl;
+const catFotoHtml = (ruta, w, h, r) => (ruta
+  ? `<img src="${esc(catUrlFoto(ruta))}" alt="" style="width:${w}px;height:${h}px;object-fit:cover;border-radius:${r}px;display:block">`
+  : `<div style="width:${w}px;height:${h}px;border-radius:${r}px;background:#0B1F35;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:${Math.round(Math.min(w, h) * 0.32)}px">3B</div>`);
+
 // ====================== pantalla principal ======================
 async function vistaCatalogoParticulares(v) {
   catSprite();
   let partidas, cats, ajustes, nuevas = 0, provNuevos = 0, solNuevas = 0;
   try {
-    partidas = await rpc('panel_cat_listar');
+    partidas = await catListarConFotos();
     const c = await sb.from('catalogo_categorias').select('codigo, nombre, es_formulario, orden').order('orden'); if (c.error) throw c.error;
     cats = c.data || [];
     const a = await sb.from('ajustes_catalogo').select('activo').eq('id', true).maybeSingle(); ajustes = a.data || { activo: false };
@@ -160,7 +171,7 @@ function catCuerpo() {
 }
 
 async function catRecargar(idSel) {
-  const C = window.__cat; C.partidas = await rpc('panel_cat_listar'); if (idSel) { C.sel = idSel; C.nueva = false; }
+  const C = window.__cat; C.partidas = await catListarConFotos(); if (idSel) { C.sel = idSel; C.nueva = false; }
   C.marcadas = new Set([...C.marcadas].filter((id) => C.partidas.some((p) => p.id === id))); catSucio(false); catKpis(); catCuerpo();
 }
 
@@ -277,7 +288,7 @@ function catVentanaAjuste(ids) {
 function catEditorPintar() {
   const C = window.__cat; const p = C.partidas.find((x) => x.id === C.sel) || null; const nuevo = !p; catSucio(false);
   const d = p || { id: '', categoria: C.cat || (C.cats[0] && C.cats[0].codigo) || '', nombre: '', descripcion: '', incluye: '', unidad: 'm²', cantidad_defecto: 1, cantidad_min: 1, cantidad_max: 1000, icono: '', activa: false, precios: [] };
-  C.edit = { unico: catEsUnico(d) };
+  C.edit = { unico: (d.precios || []).length ? catEsUnico(d) : true };
   $('#cat-editor').innerHTML = catEditorHtml(d, nuevo);
   catEditorEnlazar(); catRefrescar();
 }
@@ -304,8 +315,12 @@ function catEditorHtml(d, nuevo) {
         <div><label for="cat-cmin">Mínimo</label><input type="text" inputmode="decimal" id="cat-cmin" value="${catTxt(d.cantidad_min).replace(',00', '')}" /></div>
         <div><label for="cat-cmax">Máximo</label><input type="text" inputmode="decimal" id="cat-cmax" value="${catTxt(d.cantidad_max).replace(',00', '')}" /></div></div>
       <label class="suave peq">Icono</label><div class="cat-icos" id="cat-icos" data-ico="${esc(icoSel)}">${CAT_ICONOS.map((k) => `<button type="button" class="cat-ico ${k === icoSel ? 'on' : ''}" data-ico="${k}" title="${k}">${catIc(k, 34)}</button>`).join('')}</div>
+      <label class="suave peq" style="display:block;margin-top:12px">Foto (opcional)</label>
+      <div id="cat-foto" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">${catFotoHtml(d.imagen_path, 96, 64, 10)}
+        ${nuevo ? '<span class="suave peq">Guarda la partida y después podrás añadir la foto.</span>' : `<label class="btn peq" style="cursor:pointer">${d.imagen_path ? 'Cambiar foto' : 'Subir foto'}<input type="file" id="cat-foto-file" accept="image/jpeg,image/png,image/webp" hidden></label>${d.imagen_path ? '<button type="button" class="btn peq mal" id="cat-foto-quitar">Quitar foto</button>' : ''}`}
+        <span class="suave peq" style="flex:1 1 220px">JPG, PNG o WEBP, hasta 5 MB. Sin foto, la app enseña el marcador de 3B Conecta. Sube solo imágenes de catálogo con derechos de uso: nada de fotos de clientes, personas, matrículas ni marcas de agua de otros. La foto es pública.</span></div>
       <h3 style="margin:18px 0 4px;font-size:14px">Precios (sin IVA)</h3><p class="suave peq" style="margin:0 0 6px">Escribe y pulsa Tab para pasar a la siguiente casilla. «mín» y «máx» son opcionales.</p>
-      <label class="peq"><input type="checkbox" id="cat-unico" ${unico ? 'checked' : ''} /> Esta partida no tiene acabados (un solo precio)</label>
+      <label class="peq"><input type="checkbox" id="cat-unico" ${unico ? 'checked' : ''} /> Precio único (sin acabados ni paquetes: los paquetes van aparte)</label>
       <table class="cat-g" id="cat-grid">${catGridHtml(d, unico)}</table>
       <div class="cat-tools"><button class="btn peq" id="cat-cp-basico">Copiar Básico a Medio y Alto</button>
         <span>Ajustar todos ±<input type="text" id="cat-pct" inputmode="decimal" placeholder="%" /> %</span><button class="btn peq" id="cat-aj">Aplicar</button>
@@ -344,14 +359,41 @@ function catRefrescar() {
   catPreview();
 }
 
+async function catSubirFoto(input) {
+  const C = window.__cat; const f = input.files && input.files[0]; input.value = '';
+  const p = C.partidas.find((x) => x.id === C.sel); if (!f || !p) return;
+  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[f.type];
+  if (!ext) { aviso('Usa una imagen JPG, PNG o WEBP.', true); return; }
+  if (f.size > 5 * 1024 * 1024) { aviso('La foto pesa más de 5 MB. Usa una más ligera.', true); return; }
+  const azar = Array.from(crypto.getRandomValues(new Uint8Array(6))).map((n) => (n % 36).toString(36)).join('');
+  const ruta = `partidas/${p.id}-${azar}.${ext}`; const vieja = p.imagen_path || null;
+  try {
+    const up = await sb.storage.from('catalogo-imagenes').upload(ruta, f, { contentType: f.type, upsert: false }); if (up.error) throw up.error;
+    try { await rpc('panel_cat_partida_imagen', { p_id: p.id, p_ruta: ruta }); } catch (e) { await sb.storage.from('catalogo-imagenes').remove([ruta]); throw e; }
+    if (vieja) await sb.storage.from('catalogo-imagenes').remove([vieja]).catch(() => undefined);
+    p.imagen_path = ruta; catFotoRepintar(p); aviso('Foto guardada.');
+  } catch (e) { aviso(mensajeError(e), true); }
+}
+async function catQuitarFoto() {
+  const C = window.__cat; const p = C.partidas.find((x) => x.id === C.sel); if (!p || !p.imagen_path) return;
+  try { await rpc('panel_cat_partida_imagen', { p_id: p.id, p_ruta: null }); await sb.storage.from('catalogo-imagenes').remove([p.imagen_path]).catch(() => undefined); p.imagen_path = null; catFotoRepintar(p); aviso('Foto quitada.'); }
+  catch (e) { aviso(mensajeError(e), true); }
+}
+function catFotoRepintar(p) {
+  const e = document.getElementById('cat-foto'); if (!e) return;
+  e.innerHTML = `${catFotoHtml(p.imagen_path, 96, 64, 10)}<label class="btn peq" style="cursor:pointer">${p.imagen_path ? 'Cambiar foto' : 'Subir foto'}<input type="file" id="cat-foto-file" accept="image/jpeg,image/png,image/webp" hidden></label>${p.imagen_path ? '<button type="button" class="btn peq mal" id="cat-foto-quitar">Quitar foto</button>' : ''}`;
+  catPreview(); catLista();
+}
+
 function catEditorEnlazar() {
   const C = window.__cat; const ed = $('#cat-editor');
-  ed.oninput = () => { catSucio(true); catRefrescar(); };
-  ed.onchange = (ev) => { if (ev.target.id === 'cat-unico') catCambiarUnico(catLeer().unico); else { catSucio(true); catRefrescar(); } };
+  ed.oninput = (ev) => { if (ev.target.id === 'cat-foto-file') return; catSucio(true); catRefrescar(); };
+  ed.onchange = (ev) => { if (ev.target.id === 'cat-foto-file') { catSubirFoto(ev.target); return; } if (ev.target.id === 'cat-unico') catCambiarUnico(catLeer().unico); else { catSucio(true); catRefrescar(); } };
   ed.onclick = async (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'cat-activa') { b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); catSucio(true); catRefrescar(); return; }
     if (b.dataset.ico && b.closest('#cat-icos')) { $('#cat-icos').dataset.ico = b.dataset.ico; document.querySelectorAll('#cat-icos .cat-ico').forEach((x) => x.classList.toggle('on', x === b)); catSucio(true); catRefrescar(); return; }
+    if (b.id === 'cat-foto-quitar') return catQuitarFoto();
     if (b.id === 'cat-guardar') return catGuardar();
     if (b.id === 'cat-deshacer') { catEditorPintar(); aviso('Cambios descartados.'); return; }
     if (b.id === 'cat-dup') { if (!catSalir()) return; try { const id = await rpc('panel_cat_duplicar', { p_id: C.sel }); await catRecargar(id); aviso('Partida duplicada (oculta, con los precios en borrador).'); } catch (e) { aviso(mensajeError(e), true); } return; }
@@ -401,20 +443,20 @@ function catPvPrecio(f, ac, mod) {
 }
 function catPreview() {
   const C = window.__cat; const e = document.getElementById('cat-prev'); if (!e) return; const f = catLeer(); const pv = C.pv; const cant = pv.cant == null ? (Number.isFinite(f.cdef) ? f.cdef : 1) : pv.cant;
-  const ico = f.icono || CAT_ICONO_CAT[f.categoria] || 'casa'; const cat = (C.cats.find((x) => x.codigo === f.categoria) || {}).nombre || '';
+  const ico = f.icono || CAT_ICONO_CAT[f.categoria] || 'casa'; const cat = (C.cats.find((x) => x.codigo === f.categoria) || {}).nombre || ''; const foto = ((C.partidas.find((x) => x.id === C.sel) || {}).imagen_path) || null;
   const cur = catPvPrecio(f, pv.ac, pv.mod); const un = esc(f.unidad || 'ud');
   const rango = (q, n) => (q.b === q.a ? catEur(q.r * n) : `${catEur(q.b * n)} – ${catEur(q.a * n)}`);
   const desde = (() => { const l = CAT_MOD.flatMap((m) => (f.unico ? ['unico'] : ['basico', 'medio', 'alto']).map((a) => catPvPrecio(f, a, m[0]))).filter(Boolean); return l.length ? catEur(Math.min(...l.map((q) => q.r))) : null; })();
   $('#cat-ptabs').innerHTML = [['detalle', 'Detalle'], ['lista', 'En la lista'], ['pedido', `Pedido${pv.cesta.length ? ' (' + pv.cesta.length + ')' : ''}`]].map((t) => `<button class="${pv.tab === t[0] ? 'on' : ''}" data-pvt="${t[0]}">${t[1]}</button>`).join('');
   let h = '';
   if (pv.tab === 'detalle') {
-    h = `<div class="cat-hero">${catIc(ico, 84)}</div><div class="cat-pvk">${esc(cat)}</div><div class="cat-pvn">${esc(f.nombre || 'Nombre de la partida')}</div><div style="font-size:11.5px;color:#52657A">${esc(f.incluye || f.desc || '')}</div>
+    h = `<div class="cat-hero">${catFotoHtml(foto, 150, 90, 12)}</div><div class="cat-pvk">${esc(cat)}</div><div class="cat-pvn">${esc(f.nombre || 'Nombre de la partida')}</div><div style="font-size:11.5px;color:#52657A">${esc(f.incluye || f.desc || '')}</div>
       ${f.unico ? '' : `<div class="cat-pch">${CAT_ACAB.map((a) => `<button type="button" class="${pv.ac === a[0] ? 'on' : ''}" data-pv-ac="${a[0]}">${a[1]}</button>`).join('')}</div>`}
       <div class="cat-pseg">${CAT_MOD.map((m) => { const x = catPvPrecio(f, pv.ac, m[0]); return `<button type="button" class="${pv.mod === m[0] ? 'on' : ''}" data-pv-mod="${m[0]}">${m[1]}<small>${x ? catEur(x.r) + '/' + un : '—'}</small></button>`; }).join('')}</div>
       <div class="cat-pq"><span>Cantidad<button type="button" data-pv-q="-1">−</button><b>${esc(String(cant).replace('.', ','))} ${un}</b><button type="button" data-pv-q="1">+</button></span></div>
       <div class="cat-pdk"><div>Total estimado<b>${cur ? rango(cur, cant) : '—'}</b></div><button type="button" data-pv-add ${cur ? '' : 'disabled'}>＋ Añadir</button></div>`;
   } else if (pv.tab === 'lista') {
-    h = `<div class="cat-pcard cat-pop">${catIc(ico, 46)}<div class="nm">${esc(f.nombre || 'Nombre de la partida')}<small>${desde ? 'desde ' + desde + ' / ' + un : 'sin precio todavía'}</small></div><button class="mas" type="button" data-pv-add ${cur ? '' : 'disabled'}>+</button></div>
+    h = `<div class="cat-pcard cat-pop">${catFotoHtml(foto, 46, 46, 10)}<div class="nm">${esc(f.nombre || 'Nombre de la partida')}<small>${desde ? 'desde ' + desde + ' / ' + un : 'sin precio todavía'}</small></div><button class="mas" type="button" data-pv-add ${cur ? '' : 'disabled'}>+</button></div>
       <p class="suave peq" style="margin:6px 4px">Así aparece en la lista de «${esc(cat)}». El «+» la añade con el acabado y la cantidad por defecto.</p>`;
   } else {
     const lineas = pv.cesta.map((l, i) => { const q = catPvPrecio(f, l.ac, l.mod); return { l, i, q }; });
@@ -498,7 +540,7 @@ async function catGuardarCuadricula() {
   catch (e) { aviso(mensajeError(e), true); return; }
   const b = $('#cat-g-guardar'); b.disabled = true; let ok = 0; const fallos = [];
   for (const [p, precios] of lotes) { try { await rpc('panel_cat_guardar_precios', { p_partida: p.id, p_precios: precios, p_publicar: pub, p_motivo: 'Edición en cuadrícula' }); ok++; } catch (e) { fallos.push(`${p.nombre}: ${mensajeError(e)}`); const tr = document.querySelector(`#cat-gt tr[data-pid="${p.id}"]`); if (tr) tr.classList.add('err'); } }
-  C.partidas = await rpc('panel_cat_listar'); catSucio(false); catKpis(); catGridTabla();
+  C.partidas = await catListarConFotos(); catSucio(false); catKpis(); catGridTabla();
   aviso(fallos.length ? `Guardadas ${ok}. Fallaron ${fallos.length}: ${fallos[0]}` : `${ok} partidas guardadas ${pub ? 'y publicadas' : 'como borrador'}.`, fallos.length > 0);
 }
 
@@ -508,7 +550,7 @@ async function catPublicarBorradores() {
   let ok = 0; const fallos = [];
   for (const p of l) { try { const precios = (p.precios || []).filter((x) => x.estado === 'borrador').map((x) => ({ acabado: x.acabado, modalidad: x.modalidad, ref: Number(x.ref), bajo: Number(x.bajo), alto: Number(x.alto) }));
     await rpc('panel_cat_guardar_precios', { p_partida: p.id, p_precios: precios, p_publicar: true, p_motivo: 'Publicación de borradores' }); ok++; } catch (e) { fallos.push(`${p.nombre}: ${mensajeError(e)}`); } }
-  C.partidas = await rpc('panel_cat_listar'); catKpis(); catGridTabla();
+  C.partidas = await catListarConFotos(); catKpis(); catGridTabla();
   aviso(fallos.length ? `Publicadas ${ok}. Fallaron ${fallos.length}: ${fallos[0]}` : `${ok} partidas publicadas.`, fallos.length > 0);
 }
 

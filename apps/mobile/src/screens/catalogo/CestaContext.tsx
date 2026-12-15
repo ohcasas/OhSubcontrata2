@@ -30,6 +30,7 @@ function reconstruir(p: PartidaCatalogo, acabado: Acabado, modalidad: Modalidad,
     cantidad_min: p.cantidad_min,
     cantidad_max: p.cantidad_max,
     icono: p.icono ?? null,
+    imagen: p.imagen_path ?? null,
     categoria: p.categoria,
   };
 }

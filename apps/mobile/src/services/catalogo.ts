@@ -41,6 +41,8 @@ export type PartidaCatalogo = {
   cantidad_max: number;
   /** Icono propio de la partida (lo elige Administración); si falta se usa el de la categoría. */
   icono?: string | null;
+  /** Foto de la partida (almacén público «catalogo-imagenes»). Si falta, la app enseña el marcador de 3B Conecta. */
+  imagen_path?: string | null;
   precios: PrecioPartida[] | null;
 };
 
@@ -58,6 +60,7 @@ export type LineaCesta = {
   cantidad_min: number;
   cantidad_max: number;
   icono?: string | null;
+  imagen?: string | null;
   categoria?: string;
 };
 
@@ -91,6 +94,11 @@ export const ETIQUETA_ACABADO: Record<Acabado, string> = {
   medio: 'Medio',
   alto: 'Alto',
 };
+
+/** Dirección pública de la foto de una partida. */
+export function urlImagenPartida(ruta: string): string {
+  return supabase.storage.from('catalogo-imagenes').getPublicUrl(ruta).data.publicUrl;
+}
 
 /** ¿Está encendido el catálogo? Si la función no existe todavía o falla, se considera apagado. */
 export async function catalogoActivo(): Promise<boolean> {
@@ -174,16 +182,35 @@ const paramsObra = (d?: DatosObra) => ({
   p_nota_obra: d && d.nota.trim() !== '' ? d.nota.trim() : null,
 });
 
+/**
+ * Detalle técnico de un error para enseñarlo en pequeño debajo del mensaje (código y texto del servidor).
+ * Sirve para saber qué falla cuando el mensaje general no lo explica. Nunca lleva datos personales.
+ */
+export function detalleTecnico(e: unknown): string | null {
+  const o = typeof e === 'object' && e !== null ? (e as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }) : null;
+  if (o === null) return null;
+  if (o.code === 'P0001') return null; // ya es un mensaje pensado para la persona
+  const partes = [o.code, o.message, o.hint].filter((x): x is string => typeof x === 'string' && x !== '');
+  return partes.length ? partes.join(' · ').slice(0, 200) : null;
+}
+
+/** ¿El servidor no encuentra la función con esos parámetros? (falta aplicar una migración) */
+const faltaFuncion = (e: unknown) => typeof e === 'object' && e !== null && ['PGRST202', '42883'].includes(String((e as { code?: unknown }).code));
+
 export async function enviarSolicitudCatalogo(lineas: LineaCesta[], obra?: DatosObra, fotos?: FotosEnvio): Promise<string> {
   return conFotos(fotos, async (rutas, acepta) => {
-    const { data, error } = await supabase.rpc('catalogo_enviar_solicitud', {
+    const base = {
       p_tipo: 'catalogo',
       p_modalidad: null,
       p_lineas: lineasParaServidor(lineas),
       p_fotos: rutas,
-      p_acepta_fotos: acepta,
       ...paramsObra(obra),
-    });
+    };
+    let { data, error } = await supabase.rpc('catalogo_enviar_solicitud', { ...base, p_acepta_fotos: acepta });
+    // Un servidor sin la migración 0109 no conoce «p_acepta_fotos»: sin fotos se reintenta sin ese parámetro.
+    if (error && faltaFuncion(error) && rutas.length === 0) {
+      ({ data, error } = await supabase.rpc('catalogo_enviar_solicitud', base));
+    }
     if (error) throw error;
     return data as string;
   });

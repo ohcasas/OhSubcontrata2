@@ -5,7 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import { colors } from '../../design-system/tokens';
 import { mensajeDeError } from '../../services/peticiones';
 import { abrirConversacion, enviarTexto } from '../../services/chat';
-import { listarProveedores, proveedorCuentaChat, ETIQUETA_ACABADO, type LineaCesta, type ProveedorCatalogo } from '../../services/catalogo';
+import { listarProveedores, proveedorCuentaChat, type LineaCesta, type ProveedorCatalogo } from '../../services/catalogo';
 import { iconoCatalogo } from './iconosCatalogo';
 import { useCesta } from './CestaContext';
 import { normalizar } from './catalogoDatos';
@@ -23,8 +23,7 @@ const soloNumero = (t: string) => t.replace(/[^\d+]/g, '');
 function resumenPedido(cesta: LineaCesta[]): string {
   const lineas = cesta.map((l) => {
     const q = String(Math.round(l.cantidad * 100) / 100).replace('.', ',');
-    const ac = l.acabado !== 'unico' ? `, acabado ${ETIQUETA_ACABADO[l.acabado].toLowerCase()}` : '';
-    return `• ${l.nombre}: ${q} ${l.unidad} (${ETIQUETA_MODALIDAD[l.modalidad]}${ac})`;
+    return `• ${l.nombre}: ${q} ${l.unidad} (${ETIQUETA_MODALIDAD[l.modalidad]})`;
   });
   return `Mi pedido:\n${lineas.join('\n')}`;
 }

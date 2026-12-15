@@ -23,7 +23,7 @@ const TEMAS: Tema[] = [
     pregunta: '¿Cómo hago un pedido?',
     claves: ['hacer un pedido', 'hago un pedido', 'como pido', 'pedir', 'crear un pedido', 'nuevo pedido', 'anadir', 'agregar', 'enviar peticion', 'enviar el pedido', 'como envio', 'solicitar'],
     respuesta:
-      '1. En Inicio o en Buscar, elige una partida. El botón «+» la añade rápido; si tocas la tarjeta ves el detalle.\n2. En el detalle elige acabado, si es con o sin materiales y la cantidad, y pulsa «Añadir».\n3. Abre la bolsa de arriba (o «Ver mi pedido») para revisarlo.\n4. Pulsa «Enviar petición de obra». Administración la revisará.',
+      '1. En Inicio o en Buscar, elige una partida. El botón «+» la añade rápido; si tocas la tarjeta ves el detalle.\n2. En el detalle elige si es con o sin materiales y la cantidad, y pulsa «Añadir».\n3. Abre la bolsa de arriba (o «Ver mi pedido») para revisarlo.\n4. Pulsa «Enviar petición de obra». Administración la revisará.',
   },
   {
     id: 'precio',
@@ -37,7 +37,7 @@ const TEMAS: Tema[] = [
     pregunta: '¿Qué es «con materiales» y «sin materiales»?',
     claves: ['materiales', 'con materiales', 'sin materiales', 'acabado', 'basico', 'medio', 'alto', 'calidad'],
     respuesta:
-      'En el detalle de cada partida eliges si el precio es con materiales o sin materiales, y el acabado (básico, medio o alto, cuando hay varios). También puedes cambiar lo de con/sin materiales y la cantidad desde tu pedido, partida por partida.',
+      'En el detalle de cada partida eliges si el precio es con materiales o sin materiales. Cada partida tiene un precio único: no hay acabados ni paquetes dentro de la partida. También puedes cambiar lo de con/sin materiales y la cantidad desde tu pedido, partida por partida.',
   },
   {
     id: 'estados',
