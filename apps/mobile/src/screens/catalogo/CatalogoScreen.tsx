@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, Image, RefreshControl, StyleSheet } from 'react-native';
+import { BackHandler, View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, Image, RefreshControl, StyleSheet } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { colors } from '../../design-system/tokens';
 import ScreenHeader from '../../components/ScreenHeader';
@@ -14,6 +14,7 @@ import { iconoCatalogo } from './iconosCatalogo';
 import DatosObraForm from './DatosObraForm';
 import NovedadesEntrada from './NovedadesEntrada';
 import FotosForm from './FotosForm';
+import FotoPartida from './FotoPartida';
 
 const SIN_FOTOS: FotosEnvio = { archivos: [], acepta: false };
 const falloFotos = (f: FotosEnvio): string | null =>
@@ -24,6 +25,7 @@ import { cargarCatalogo, normalizar, type DatosCatalogo } from './catalogoDatos'
 import {
   ETIQUETA_ACABADO,
   contactarCatalogo,
+  detalleTecnico,
   enviarSolicitudCatalogo,
   validarDatosObra,
   DATOS_OBRA_VACIOS,
@@ -67,16 +69,23 @@ const rango = (bajo: number, alto: number) => (Math.abs(alto - bajo) < 0.005 ? n
 function precioDe(p: PartidaCatalogo, acabado: Acabado, modalidad: Modalidad): PrecioPartida | undefined {
   return (p.precios ?? []).find((x) => x.acabado === acabado && x.modalidad === modalidad);
 }
+/**
+ * Precio único: cada partida se enseña con UN solo precio por modalidad (con o sin materiales), sin paquetes ni acabados.
+ * Si la partida aún tiene varios acabados guardados en el panel se usa «único» y, si no hay, «medio» (o el primero).
+ * Los paquetes van aparte.
+ */
 function acabadosDe(p: PartidaCatalogo): Acabado[] {
   const set = new Set((p.precios ?? []).map((x) => x.acabado));
-  return ORDEN_ACABADO.filter((a) => set.has(a));
+  const a = set.has('unico') ? 'unico' : set.has('medio') ? 'medio' : ORDEN_ACABADO.find((x) => set.has(x));
+  return a ? [a] : [];
 }
 function modalidadesDe(p: PartidaCatalogo, acabado: Acabado): Modalidad[] {
   return ORDEN_MODALIDAD.filter((m) => precioDe(p, acabado, m) !== undefined);
 }
 /** Precio de referencia más bajo de la partida (para el «desde» de la lista). */
 function desdePrecio(p: PartidaCatalogo): number | null {
-  const l = (p.precios ?? []).map((x) => x.ref);
+  const ac = acabadosDe(p)[0];
+  const l = (p.precios ?? []).filter((x) => x.acabado === ac).map((x) => x.ref);
   return l.length ? Math.min(...l) : null;
 }
 function formatoCantidad(n: number): string {
@@ -102,6 +111,7 @@ function lineaDe(p: PartidaCatalogo, acabado: Acabado, modalidad: Modalidad, can
     cantidad_min: p.cantidad_min,
     cantidad_max: p.cantidad_max,
     icono: p.icono ?? null,
+    imagen: p.imagen_path ?? null,
     categoria: p.categoria,
   };
 }
@@ -139,6 +149,30 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
 
   // Al salir de la pestaña se quita la pantalla de «Petición enviada» para no encontrarla al volver
   useEffect(() => navigation.addListener('blur', () => setVista((v) => (v !== null && v.t === 'enviado' ? null : v))), [navigation]);
+
+  // Botón «atrás» del móvil: vuelve a donde estabas (detalle → categoría → inicio) en vez de salir de la app.
+  // Solo si no hay a dónde volver (Inicio sin nada abierto) deja el comportamiento normal del móvil.
+  useFocusEffect(
+    useCallback(() => {
+      const alAtras = () => {
+        if (vista !== null) {
+          if (vista.t === 'detalle' && vista.categoria !== null) setVista({ t: 'categoria', categoria: vista.categoria });
+          else {
+            setVista(null);
+            if (vista.t === 'enviado' && raiz === 'pedido') navigation.navigate('Inicio');
+          }
+          return true;
+        }
+        if (raiz !== 'inicio') {
+          navigation.navigate('Inicio');
+          return true;
+        }
+        return false;
+      };
+      const sub = BackHandler.addEventListener('hardwareBackPress', alAtras);
+      return () => sub.remove();
+    }, [vista, raiz, navigation]),
+  );
 
   const abrirCategoria = (categoria: CategoriaCatalogo) =>
     categoria.es_formulario ? setVista(proveedor ? { t: 'contacto', partida: null } : { t: 'otro' }) : setVista({ t: 'categoria', categoria });
@@ -342,7 +376,7 @@ function FilaPartida({
       accessibilityLabel={p.nombre}
       className="p-3 flex-row items-center"
     >
-      <Flotante clave={p.icono} categoria={p.categoria} size={64} />
+      <FotoPartida ruta={p.imagen_path} ancho={64} radio={14} />
       <View className="flex-1 px-3">
         <Text className="text-ink text-[15px] font-sansBold" numberOfLines={2}>
           {p.nombre}
@@ -374,7 +408,7 @@ function TarjetaMini({ p, proveedor, hecho, onAbrir, onRapido }: { p: PartidaCat
       style={{ width: 168 }}
     >
       <View className="items-center">
-        <Flotante clave={p.icono} categoria={p.categoria} size={72} />
+        <FotoPartida ruta={p.imagen_path} ancho={136} alto={88} radio={14} />
       </View>
       <Text className="text-ink text-[14px] font-sansBold mt-2" numberOfLines={2} style={{ minHeight: 38 }}>
         {p.nombre}
@@ -719,7 +753,7 @@ function Buscar({
 
   const precioFiltrado = useCallback(
     (p: PartidaCatalogo): number | null => {
-      const l = (p.precios ?? []).filter((x) => (mod === null || x.modalidad === mod) && (aca === null || x.acabado === aca)).map((x) => x.ref);
+      const l = (p.precios ?? []).filter((x) => (mod === null || x.modalidad === mod) && x.acabado === acabadosDe(p)[0]).map((x) => x.ref);
       return l.length ? Math.min(...l) : null;
     },
     [mod, aca],
@@ -834,13 +868,6 @@ function Buscar({
             <Chip texto="Todos" activo={mod === null} onPress={() => setMod(null)} />
             {ORDEN_MODALIDAD.map((m) => (
               <Chip key={m} texto={ETIQUETA_MODALIDAD[m]} activo={mod === m} onPress={() => setMod(mod === m ? null : m)} />
-            ))}
-          </View>
-          <Text className="text-ink text-[13px] font-sansBold mb-2">Acabado</Text>
-          <View className="flex-row flex-wrap gap-2 mb-3">
-            <Chip texto="Todos" activo={aca === null} onPress={() => setAca(null)} />
-            {ORDEN_ACABADO.map((a) => (
-              <Chip key={a} texto={ETIQUETA_ACABADO[a]} activo={aca === a} onPress={() => setAca(aca === a ? null : a)} />
             ))}
           </View>
           <Text className="text-ink text-[13px] font-sansBold mb-2">Ordenar por</Text>
@@ -1099,7 +1126,7 @@ function OpcionAcabado({
         accessibilityState={{ selected: seleccionada }}
         className="flex-row items-center justify-between mb-2"
       >
-        <Text className="text-ink text-[15px] font-sansBold">{acabado === 'unico' ? 'Precio único' : `Acabado ${ETIQUETA_ACABADO[acabado].toLowerCase()}`}</Text>
+        <Text className="text-ink text-[15px] font-sansBold">Precio único</Text>
         <View
           className={`rounded-full items-center justify-center ${seleccionada ? 'bg-action' : 'border border-borderStrong'}`}
           style={{ width: 22, height: 22 }}
@@ -1180,8 +1207,7 @@ function Detalle({
             </Pressable>
           )}
           <View className="items-center pb-3">
-            <View pointerEvents="none" style={{ position: 'absolute', bottom: 6, width: 140, height: 18, borderRadius: 70, backgroundColor: 'rgba(25,81,252,0.18)' }} />
-            <Flotante clave={partida.icono} categoria={partida.categoria} size={120} />
+            <FotoPartida ruta={partida.imagen_path} ancho={260} alto={150} radio={20} />
           </View>
         </LinearGradient>
       </View>
@@ -1310,7 +1336,8 @@ function Presupuesto({
       await enviarSolicitudCatalogo(cesta, obra, fotos);
       onEnviado();
     } catch (e) {
-      setError(mensajeDeError(e));
+      const d = detalleTecnico(e);
+      setError(d !== null ? `${mensajeDeError(e)} (${d})` : mensajeDeError(e));
       setEnviando(false);
     }
   };
@@ -1332,11 +1359,10 @@ function Presupuesto({
                 return (
                   <Vidrio key={`${l.partida_id}-${l.acabado}-${l.modalidad}-${i}`} className="p-3.5">
                     <View className="flex-row items-start">
-                      <Flotante clave={l.icono} categoria={l.categoria} size={48} />
+                      <FotoPartida ruta={l.imagen} ancho={48} radio={12} />
                       <View className="flex-1 px-3">
                         <Text className="text-ink text-[15px] font-sansBold">{l.nombre}</Text>
                         <Text className="text-ink opacity-75 text-xs mt-0.5">
-                          {l.acabado !== 'unico' ? `Acabado ${ETIQUETA_ACABADO[l.acabado].toLowerCase()} · ` : ''}
                           {formatoCantidad(l.cantidad)} {l.unidad}
                         </Text>
                         <Text className="text-sm font-sansBold mt-1" style={{ color: AZUL_TEXTO }}>

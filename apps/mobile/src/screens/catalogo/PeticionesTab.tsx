@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import MisPeticionesScreen from '../peticiones/MisPeticionesScreen';
 import SolicitudesCatalogo, { hayRespuestasNuevas } from './SolicitudesCatalogo';
+import ObrasPorValorar from '../resenas/ObrasPorValorar';
 
 type Parte = 'pedidos' | 'obras';
 
@@ -49,6 +50,7 @@ export default function PeticionesTab() {
           {opcion('obras', 'Mis peticiones', false)}
         </View>
       </SafeAreaView>
+      {parte === 'obras' && <ObrasPorValorar />}
       <View className="flex-1">{parte === 'pedidos' ? <SolicitudesCatalogo onCambio={comprobar} /> : <MisPeticionesScreen />}</View>
     </View>
   );

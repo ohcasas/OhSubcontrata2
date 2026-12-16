@@ -24,6 +24,15 @@ import TecnicoTabs from './TecnicoTabs';
 import AdminTabs from './AdminTabs';
 import DetalleObraScreen from '../screens/obras/DetalleObraScreen';
 import NotificacionesScreen from '../screens/notificaciones/NotificacionesScreen';
+import AvisosAjustesScreen from '../screens/avisos/AvisosAjustesScreen';
+import ValorarObraScreen from '../screens/resenas/ValorarObraScreen';
+import ResenasEmpresaScreen from '../screens/resenas/ResenasEmpresaScreen';
+import PerfilPublicoScreen from '../screens/perfilpublico/PerfilPublicoScreen';
+import PerfilPublicoEditarScreen from '../screens/perfilpublico/PerfilPublicoEditarScreen';
+import AgendaScreen from '../screens/agenda/AgendaScreen';
+import AgendaNuevoScreen from '../screens/agenda/AgendaNuevoScreen';
+import AgendaAjustesScreen from '../screens/agenda/AgendaAjustesScreen';
+import AgendaObraScreen from '../screens/agenda/AgendaObraScreen';
 import GremioDetalleScreen from '../screens/admin/GremioDetalleScreen';
 import AdminObraDetalleScreen from '../screens/admin/AdminObraDetalleScreen';
 import TarjetaComisionFlotante from '../components/TarjetaComisionFlotante';
@@ -216,8 +225,9 @@ export default function RootNavigator() {
   // La campana de notificaciones (en el Perfil, Recomienda, etc.) navega a
   // esta pantalla. Tiene que estar registrada en TODOS los perfiles que
   // enseñan la campana, no solo en Oficios.
-  const pantallaNotificaciones = (
+  const pantallaNotificaciones = [
     <Stack.Screen
+      key="Notificaciones"
       name="Notificaciones"
       component={NotificacionesScreen}
       options={{
@@ -225,8 +235,36 @@ export default function RootNavigator() {
         title: 'Notificaciones',
         ...estiloCabecera,
       }}
-    />
+    />,
+    <Stack.Screen
+      key="AvisosAjustes"
+      name="AvisosAjustes"
+      component={AvisosAjustesScreen}
+      options={{ headerShown: true, title: 'Avisos', ...estiloCabecera }}
+    />,
+  ];
+
+  // Perfil público de empresas y profesionales (ficha para todos; editar, solo quien tiene empresa).
+  const pantallaPerfilPublico = (
+    <Stack.Screen key="PerfilPublico" name="PerfilPublico" component={PerfilPublicoScreen} options={{ headerShown: true, title: 'Perfil', ...estiloCabecera }} />
   );
+  const pantallaPerfilPublicoEditar = (
+    <Stack.Screen key="PerfilPublicoEditar" name="PerfilPublicoEditar" component={PerfilPublicoEditarScreen} options={{ headerShown: true, title: 'Mi perfil público', ...estiloCabecera }} />
+  );
+
+  // Agenda y recordatorios: para todos los roles.
+  const pantallasAgenda = [
+    <Stack.Screen key="Agenda" name="Agenda" component={AgendaScreen} options={{ headerShown: true, title: 'Agenda', ...estiloCabecera }} />,
+    <Stack.Screen key="AgendaNuevo" name="AgendaNuevo" component={AgendaNuevoScreen} options={{ headerShown: true, title: 'Nuevo recordatorio', ...estiloCabecera }} />,
+    <Stack.Screen key="AgendaAjustes" name="AgendaAjustes" component={AgendaAjustesScreen} options={{ headerShown: true, title: 'Ajustes de recordatorios', ...estiloCabecera }} />,
+    <Stack.Screen key="AgendaObra" name="AgendaObra" component={AgendaObraScreen} options={{ headerShown: true, title: 'Mi obra', ...estiloCabecera }} />,
+  ];
+
+  // Reseñas de obras cerradas: solo las usa la persona particular (el servidor también lo comprueba).
+  const pantallasResenas = [
+    <Stack.Screen key="ValorarObra" name="ValorarObra" component={ValorarObraScreen} options={{ headerShown: true, title: 'Valorar obra', ...estiloCabecera }} />,
+    <Stack.Screen key="ResenasEmpresa" name="ResenasEmpresa" component={ResenasEmpresaScreen} options={{ headerShown: true, title: 'Reseñas', ...estiloCabecera }} />,
+  ];
 
   // Documentación de la cuenta y de sus trabajadores (subir, renovar, ver). Se abre desde el Perfil.
   const opcionesDocumentos = (titulo: string) => ({
@@ -317,6 +355,9 @@ export default function RootNavigator() {
           <>
             <Stack.Screen name="AppParticular" component={ParticularTabs} />
             {pantallaNotificaciones}
+            {pantallasAgenda}
+            {pantallaPerfilPublico}
+            {pantallasResenas}
             {pantallasChat}
             {pantallasAyuda}
           </>
@@ -324,6 +365,8 @@ export default function RootNavigator() {
           <>
             <Stack.Screen name="AppTecnico" component={TecnicoTabs} />
             {pantallaNotificaciones}
+            {pantallasAgenda}
+            {pantallaPerfilPublico}
             {pantallasChat}
             {pantallasAyuda}
           </>
@@ -331,6 +374,8 @@ export default function RootNavigator() {
           <>
             <Stack.Screen name="AppReferidor" component={ReferidorTabs} />
             {pantallaNotificaciones}
+            {pantallasAgenda}
+            {pantallaPerfilPublico}
             {pantallasChat}
             {pantallasAyuda}
             {pantallasDocumentos}
@@ -350,6 +395,9 @@ export default function RootNavigator() {
               }}
             />
             {pantallaNotificaciones}
+            {pantallasAgenda}
+            {pantallaPerfilPublico}
+            {pantallaPerfilPublicoEditar}
             {pantallasChat}
             {pantallasAyuda}
             {pantallasDocumentos}
@@ -367,6 +415,9 @@ export default function RootNavigator() {
               }}
             />
             {pantallaNotificaciones}
+            {pantallasAgenda}
+            {pantallaPerfilPublico}
+            {pantallaPerfilPublicoEditar}
             {pantallasChat}
             {pantallasAyuda}
             {pantallasDocumentos}

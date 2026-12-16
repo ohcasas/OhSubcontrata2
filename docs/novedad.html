@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<title>Novedad — 3B Conecta</title>
+<meta property="og:site_name" content="3B Conecta" />
+<meta property="og:title" content="Una novedad de 3B Conecta" />
+<meta property="og:description" content="Obras, consejos y novedades de 3B Conecta, la plataforma que conecta particulares y profesionales de la construcción." />
+<meta property="og:type" content="website" />
+<link rel="icon" type="image/png" href="img/favicon.png" />
+<style>
+  :root { --canvas:#F2F7FF; --surface:#FFFFFF; --ink:#0B1F35; --ink-muted:#2B4260; --action:#1951FC; --border:#D7E0EB; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--canvas); color:var(--ink); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.6; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); }
+  .top { padding:16px 24px; background:#0B1F35; }
+  .top a { color:#fff; font-weight:700; font-size:18px; text-decoration:none; }
+  main { max-width:680px; margin:0 auto; padding:28px 20px 40px; }
+  .etiqueta { display:inline-block; background:var(--action); color:#fff; font-size:13px; font-weight:600; padding:3px 10px; border-radius:12px; }
+  .fecha { color:var(--ink-muted); font-size:14px; margin-left:8px; }
+  h1 { font-size:clamp(26px,5vw,34px); line-height:1.2; margin:14px 0 16px; }
+  .fotos { display:grid; gap:10px; margin:0 0 20px; }
+  .fotos img { width:100%; border-radius:14px; display:block; background:#DCEEFF; }
+  .texto { font-size:17px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .caja { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:20px; margin:32px 0 0; }
+  .caja h2 { font-size:19px; margin:0 0 8px; }
+  .caja p { margin:0 0 14px; }
+  .btn { display:inline-block; background:var(--action); color:#fff; text-decoration:none; font-weight:600; padding:12px 20px; border-radius:10px; }
+  .btn:focus-visible, a:focus-visible { outline:3px solid #0B1F35; outline-offset:2px; }
+  .vacio { text-align:center; padding:40px 0; }
+  footer { max-width:680px; margin:0 auto; padding:0 20px 48px; color:var(--ink-muted); font-size:13px; }
+  footer a { color:var(--ink-muted); margin-right:14px; }
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html" aria-label="3B Conecta, inicio">3B Conecta</a></div>
+<main id="contenido" aria-live="polite"><p class="vacio">Cargando…</p></main>
+<footer>
+  Esta página no usa cookies ni guarda datos de quien la abre. Solo se cuenta cuántas veces se abre cada novedad, sin saber quién.<br />
+  <a href="privacidad.html">Privacidad</a><a href="aviso-legal.html">Aviso legal</a>
+</footer>
+<script>
+(function () {
+  var SUPABASE_URL = 'https://vvghqtwwrwdtekropavo.supabase.co';
+  var ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ2Z2hxdHd3cndkdGVrcm9wYXZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwNTQ5MDMsImV4cCI6MjEwNTYzMDkwM30.LD89u9ahLTudw_h_P_d8qwUC7F8ullxocunORCXePLU';
+  var ETIQUETA = { obra: 'Obra realizada', consejo: 'Consejo', novedad: 'Novedad' };
+  var main = document.getElementById('contenido');
+  var id = new URLSearchParams(location.search).get('id') || '';
+  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function noDisponible() {
+    main.textContent = '';
+    var v = el('div', 'vacio');
+    v.appendChild(el('h1', null, 'Esta novedad ya no está disponible'));
+    v.appendChild(el('p', null, 'Puede que se haya retirado o que el enlace esté incompleto.'));
+    main.appendChild(v); main.appendChild(bloque());
+  }
+  function bloque() {
+    var c = el('section', 'caja');
+    c.appendChild(el('h2', null, 'Conocer 3B Conecta'));
+    c.appendChild(el('p', null, 'Conectamos a particulares que quieren hacer una obra o reforma con empresas y profesionales de la construcción.'));
+    var a = el('a', 'btn', 'Conocer 3B Conecta'); a.href = 'index.html'; c.appendChild(a);
+    return c;
+  }
+  function rpc(nombre, args) {
+    return fetch(SUPABASE_URL + '/rest/v1/rpc/' + nombre, {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { 'Content-Type': 'application/json', apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY },
+      body: JSON.stringify(args)
+    }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); });
+  }
+  function fecha(f) { var p = String(f).split('-').map(Number); var d = new Date(p[0], p[1] - 1, p[2]); return isNaN(d) ? '' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }); }
+
+  if (!UUID.test(id)) { noDisponible(); return; }
+  rpc('contenido_3b_publico', { p_id: id }).then(function (filas) {
+    var c = Array.isArray(filas) ? filas[0] : null;
+    if (!c) { noDisponible(); return; }
+    document.title = String(c.titulo) + ' — 3B Conecta';
+    main.textContent = '';
+    var cab = el('div'); cab.appendChild(el('span', 'etiqueta', ETIQUETA[c.tipo] || 'Novedad'));
+    cab.appendChild(el('span', 'fecha', fecha(c.fecha))); main.appendChild(cab);
+    main.appendChild(el('h1', null, c.titulo));
+    var imgs = Array.isArray(c.imagenes) ? c.imagenes.slice(0, 6) : [];
+    if (imgs.length) {
+      var g = el('div', 'fotos');
+      imgs.forEach(function (ruta) {
+        var ok = /^[A-Za-z0-9_\-\/.]+$/.test(ruta) && ruta.indexOf('..') < 0;
+        if (!ok) return;
+        var i = el('img'); i.alt = ''; i.loading = 'lazy'; i.referrerPolicy = 'no-referrer';
+        i.src = SUPABASE_URL + '/storage/v1/object/public/contenidos-3b/' + ruta; g.appendChild(i);
+      });
+      main.appendChild(g);
+    }
+    if (c.texto) main.appendChild(el('div', 'texto', c.texto));
+    main.appendChild(bloque());
+    rpc('contenido_compartido_registrar', { p_id: id, p_evento: 'visita' }).catch(function () {});
+  }).catch(noDisponible);
+})();
+</script>
+</body>
+</html>

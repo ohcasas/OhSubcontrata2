@@ -7,6 +7,7 @@ import { obtenerUrlFirmada } from '../../services/storage';
 import { colors } from '../../design-system/tokens';
 import ScreenHeader from '../../components/ScreenHeader';
 import PagoObra from '../../components/PagoObra';
+import CompararOfertas from '../ofertas/CompararOfertas';
 import { formatearMoneda } from '../../utils/moneda';
 import { ETIQUETA_ESTADO_OBRA, ESTILO_ESTADO_OBRA, ETIQUETA_ESTADO_POSTULACION, fechaCorta } from './estados';
 
@@ -58,6 +59,11 @@ export default function LicitacionDetalle({ obraId, onVolver }: { obraId: string
   const [trabajando, setTrabajando] = useState(false);
   const [rechazandoId, setRechazandoId] = useState<string | null>(null);
   const [motivo, setMotivo] = useState('');
+  // Comparar ofertas: se eligen entre 2 y 3 y se ven lado a lado. Es solo informativo; adjudicar sigue siendo manual.
+  const [seleccion, setSeleccion] = useState<string[]>([]);
+  const [comparando, setComparando] = useState(false);
+  const alternarSeleccion = (id: string) =>
+    setSeleccion((a) => (a.includes(id) ? a.filter((x) => x !== id) : a.length >= 3 ? a : [...a, id]));
 
   const cargar = useCallback(async () => {
     const [{ data: o, error: eObra }, { data: p, error: ePost }, { data: a }, { data: planes }] = await Promise.all([
@@ -152,6 +158,15 @@ export default function LicitacionDetalle({ obraId, onVolver }: { obraId: string
   const estilo = ESTILO_ESTADO_OBRA[obra.estado] ?? ESTILO_ESTADO_OBRA.abierta;
   const abierta = obra.estado === 'abierta';
 
+  if (comparando) {
+    return (
+      <View className="flex-1 bg-canvas">
+        <ScreenHeader title={obra.referencia} subtitle="Comparar ofertas" />
+        <CompararOfertas obraId={obraId} ids={seleccion} onCerrar={() => setComparando(false)} />
+      </View>
+    );
+  }
+
   return (
     <View className="flex-1 bg-canvas">
       <ScreenHeader title={obra.referencia} subtitle="Tu licitación" />
@@ -227,6 +242,20 @@ export default function LicitacionDetalle({ obraId, onVolver }: { obraId: string
         <Text className="text-ink text-xs font-sansBold uppercase mb-2" style={{ letterSpacing: 1 }}>
           Postulaciones ({postulaciones.length})
         </Text>
+        {postulaciones.length >= 2 && (
+          <View className="flex-row items-center justify-between mb-2">
+            <Text className="text-inkMuted text-xs flex-1 pr-2">Marca entre 2 y 3 ofertas para verlas lado a lado.</Text>
+            <Pressable
+              onPress={() => setComparando(true)}
+              disabled={seleccion.length < 2}
+              className={`rounded-lg px-3 py-1.5 ${seleccion.length < 2 ? 'bg-border' : 'bg-action'}`}
+              accessibilityRole="button"
+              accessibilityLabel="Comparar ofertas"
+            >
+              <Text className={`text-xs font-sansBold ${seleccion.length < 2 ? 'text-inkMuted' : 'text-white'}`}>Comparar ({seleccion.length})</Text>
+            </Pressable>
+          </View>
+        )}
         {postulaciones.length === 0 ? (
           <Text className="text-inkMuted text-sm mb-4">Todavía no se ha postulado nadie. Te avisaremos cuando llegue la primera.</Text>
         ) : (
@@ -236,6 +265,18 @@ export default function LicitacionDetalle({ obraId, onVolver }: { obraId: string
               return (
                 <View key={p.id} className={`bg-surface rounded-xl border p-3.5 ${p.estado === 'aceptada' ? 'border-success' : 'border-border'}`}>
                   <View className="flex-row justify-between items-start">
+                    {postulaciones.length >= 2 && (
+                      <Pressable
+                        onPress={() => alternarSeleccion(p.id)}
+                        className="mr-2.5 mt-0.5"
+                        hitSlop={8}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: seleccion.includes(p.id) }}
+                        accessibilityLabel={`Comparar la oferta de ${p.empresa_nombre}`}
+                      >
+                        <Feather name={seleccion.includes(p.id) ? 'check-square' : 'square'} size={20} color={seleccion.includes(p.id) ? colors.action : colors.inkSubtle} />
+                      </Pressable>
+                    )}
                     <View className="flex-1 pr-2">
                       <Text className="text-ink text-sm font-sansBold">{p.empresa_nombre}</Text>
                       <Text className="text-inkMuted text-xs mt-0.5">

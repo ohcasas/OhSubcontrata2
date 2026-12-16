@@ -27,13 +27,16 @@ export async function preguntarAsistente(mensajes: MensajeAsistente[]): Promise<
     // Los avisos que escribimos nosotros llegan en el cuerpo de la respuesta
     // deno-lint-ignore no-explicit-any
     const ctx = (error as any).context;
+    let aviso = 'El asistente no está disponible ahora mismo. Puedes volver a intentarlo.';
+    let codigo = '';
     try {
       const cuerpo = ctx && typeof ctx.json === 'function' ? await ctx.json() : null;
-      if (cuerpo && typeof cuerpo.error === 'string') throw new Error(cuerpo.error);
-    } catch (e) {
-      if (e instanceof Error && e.message !== '') throw e;
+      if (cuerpo && typeof cuerpo.error === 'string') aviso = cuerpo.error;
+      if (cuerpo && typeof cuerpo.codigo === 'string') codigo = cuerpo.codigo;
+    } catch {
+      /* sin cuerpo legible: se queda el aviso general */
     }
-    throw new Error('El asistente no está disponible ahora mismo. Inténtalo en unos minutos.');
+    throw new Error(codigo !== '' ? `${aviso} (código: ${codigo})` : aviso);
   }
   if (data && typeof data.respuesta === 'string') return data.respuesta;
   throw new Error('No he podido responder. Prueba a preguntarlo de otra forma.');

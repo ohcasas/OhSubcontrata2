@@ -8,6 +8,7 @@ import BotonMensajes from '../../components/BotonMensajes';
 import { colors } from '../../design-system/tokens';
 import { useCesta } from './CestaContext';
 import { BotonAyuda } from './AsistenteAyuda';
+import CampanaNotificaciones from '../../components/CampanaNotificaciones';
 
 // Estilo «cristal azul», el mismo lenguaje que las tarjetas del perfil (degradado azul, luz suave, borde claro).
 export const VIDRIO = ['#DCEEFF', '#A5D0FF', '#74B2FF'] as const;
@@ -81,6 +82,7 @@ export function CabeceraMarca({ conPedido = true }: { conPedido?: boolean }) {
       <View className="flex-row items-center gap-2">
         {conPedido && <BotonAyuda />}
         {conPedido && <BotonPedido />}
+        <CampanaNotificaciones />
         <BotonMensajes />
       </View>
     </View>
