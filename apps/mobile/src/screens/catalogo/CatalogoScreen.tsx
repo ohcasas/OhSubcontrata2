@@ -9,7 +9,8 @@ import ScreenHeader from '../../components/ScreenHeader';
 import type { ParticularTabParamList } from '../../navigation/types';
 import { formatearMoneda } from '../../utils/moneda';
 import { mensajeDeError } from '../../services/peticiones';
-import { usePagosActivos } from '../../services/pagosActivos';
+import { useHojaDePago } from '../../services/stripeNativo';
+import { avisoPlazoObra, crearPagoPedido, esPagable, importesConIva, usePagoPedidoInfo } from '../../services/pagoPedido';
 import { iconoCatalogo } from './iconosCatalogo';
 import DatosObraForm from './DatosObraForm';
 import NovedadesEntrada from './NovedadesEntrada';
@@ -50,7 +51,7 @@ import {
 type Vista =
   | { t: 'categoria'; categoria: CategoriaCatalogo }
   | { t: 'detalle'; categoria: CategoriaCatalogo | null; partida: PartidaCatalogo }
-  | { t: 'enviado' }
+  | { t: 'enviado'; pagado?: boolean }
   | { t: 'otro' }
   | { t: 'contacto'; partida: PartidaCatalogo | null };
 
@@ -210,6 +211,7 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
       case 'enviado':
         return (
           <Enviado
+            pagado={vista.pagado === true}
             onVolver={() => {
               aRaiz();
               if (raiz === 'pedido') navigation.navigate('Inicio');
@@ -231,9 +233,9 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
         onCantidad={cambiarCantidad}
         onQuitar={quitar}
         onVolver={() => navigation.navigate('Inicio')}
-        onEnviado={() => {
+        onEnviado={(pagado) => {
           vaciar();
-          setVista({ t: 'enviado' });
+          setVista({ t: 'enviado', pagado });
         }}
       />
     );
@@ -1292,9 +1294,12 @@ function Presupuesto({
   onCantidad: (i: number, n: number) => void;
   onQuitar: (i: number) => void;
   onVolver: () => void;
-  onEnviado: () => void;
+  onEnviado: (pagado: boolean) => void;
 }) {
-  const pagosActivos = usePagosActivos();
+  const info = usePagoPedidoInfo();
+  const abrirHoja = useHojaDePago();
+  // Si el pago se corta, la petición ya está creada: se reutiliza mientras el pedido no cambie (no se duplica)
+  const creada = useRef<{ id: string; clave: string } | null>(null);
   const [est, setEst] = useState<Estimacion | null>(null);
   const [cargando, setCargando] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -1333,8 +1338,9 @@ function Presupuesto({
     setEnviando(true);
     setError(null);
     try {
-      await enviarSolicitudCatalogo(cesta, obra, fotos);
-      onEnviado();
+      // Si ya se creó la petición al intentar pagar, no se duplica
+      if (creada.current === null || creada.current.clave !== clave) await enviarSolicitudCatalogo(cesta, obra, fotos);
+      onEnviado(false);
     } catch (e) {
       const d = detalleTecnico(e);
       setError(d !== null ? `${mensajeDeError(e)} (${d})` : mensajeDeError(e));
@@ -1342,6 +1348,42 @@ function Presupuesto({
     }
   };
   const bloqueado = enviando || cargando || est === null;
+
+  // Pago directo: un único importe, sin rangos ni partidas sin precio (el servidor lo vuelve a comprobar)
+  const pagable = info.disponible && info.iva_pct !== null && est !== null && esPagable(est.total_bajo, est.total_alto, est.parcial) && !est.lineas.some((l) => l.sin_precio);
+  const importes = pagable && est !== null && info.iva_pct !== null ? importesConIva(est.total_bajo, info.iva_pct) : null;
+
+  const pagar = async () => {
+    const fallo = validarDatosObra(obra) ?? falloFotos(fotos);
+    if (fallo !== null) {
+      setError(fallo);
+      return;
+    }
+    setEnviando(true);
+    setError(null);
+    try {
+      let id = creada.current !== null && creada.current.clave === clave ? creada.current.id : null;
+      if (id === null) {
+        id = await enviarSolicitudCatalogo(cesta, obra, fotos);
+        creada.current = { id, clave };
+      }
+      const secreto = await crearPagoPedido(id);
+      const r = await abrirHoja(secreto);
+      if (r.ok) {
+        onEnviado(true);
+        return;
+      }
+      setError(
+        r.cancelado === true
+          ? 'Has cerrado el pago. Tu petición ya está enviada y no se ha cobrado nada: puedes pagar ahora o más tarde desde Peticiones.'
+          : `No se ha podido completar el pago. No se ha cobrado nada. ${r.error ?? ''}`.trim(),
+      );
+    } catch (e) {
+      const d = detalleTecnico(e);
+      setError(d !== null ? `${mensajeDeError(e)} (${d})` : mensajeDeError(e));
+    }
+    setEnviando(false);
+  };
 
   return (
     <View className="flex-1 bg-canvas">
@@ -1407,43 +1449,93 @@ function Presupuesto({
               <Feather name="info" size={16} color={colors.action} style={{ marginTop: 2 }} />
               <Text className="text-ink text-[13px] flex-1">{AVISO_ESTIMACION}</Text>
             </View>
+            <View className="bg-actionTint rounded-2xl p-3 mt-3 flex-row gap-2 items-start">
+              <Feather name="calendar" size={16} color={colors.action} style={{ marginTop: 2 }} />
+              <Text className="text-ink text-[13px] flex-1">{avisoPlazoObra(info.plazo_min_dias)}</Text>
+            </View>
+            {pagable && (
+              <View className="bg-actionTint rounded-2xl p-3 mt-3 flex-row gap-2 items-start">
+                <Feather name="lock" size={16} color={colors.action} style={{ marginTop: 2 }} />
+                <Text className="text-ink text-[13px] flex-1">
+                  Al pagar, el importe queda retenido en tu tarjeta y solo se cobra cuando Administración confirme que la obra es viable. Si no lo es, se libera y no se te cobra nada.
+                </Text>
+              </View>
+            )}
           </ScrollView>
           <BarraInferior>
             <View className="flex-row items-end justify-between mb-3">
               <View>
-                <Text className="text-inkMuted text-xs">Total estimado · IVA a confirmar{est?.parcial ? ' · parcial' : ''}</Text>
+                <Text className="text-inkMuted text-xs">
+                  {importes !== null && info.iva_pct !== null
+                    ? `Total con IVA (${String(info.iva_pct).replace('.', ',')} %)`
+                    : `Total estimado · IVA a confirmar${est?.parcial ? ' · parcial' : ''}`}
+                </Text>
                 {cargando && est === null ? (
                   <ActivityIndicator color={colors.action} style={{ alignSelf: 'flex-start', marginTop: 4 }} />
                 ) : (
-                  <Text className="text-ink text-xl font-sansBold">{est !== null ? rango(est.total_bajo, est.total_alto) : '—'}</Text>
+                  <Text className="text-ink text-xl font-sansBold">
+                    {importes !== null ? formatearMoneda(importes.total) : est !== null ? rango(est.total_bajo, est.total_alto) : '—'}
+                  </Text>
+                )}
+                {importes !== null && (
+                  <Text className="text-inkMuted text-[11.5px]">
+                    {formatearMoneda(importes.base)} + {formatearMoneda(importes.iva)} de IVA
+                  </Text>
                 )}
               </View>
               <Text className="text-inkMuted text-xs">
                 {cesta.length} partida{cesta.length === 1 ? '' : 's'}
               </Text>
             </View>
-            <Pressable
-              onPress={enviar}
-              disabled={bloqueado}
-              accessibilityRole="button"
-              className={`rounded-full py-3.5 items-center ${bloqueado ? 'bg-border' : 'bg-action'}`}
-              style={SOMBRA}
-            >
-              {enviando ? <ActivityIndicator color={colors.white} /> : <Text className="text-white font-sansBold text-sm">Enviar petición de obra</Text>}
-            </Pressable>
-            {/* «Pagar» ya está en el diseño, pero sigue apagado: no hay pagos hasta que Administración los active y esté
-                decidido quién cobra. Con pagos desactivados el botón no hace nada. */}
-            <Pressable
-              disabled
-              accessibilityRole="button"
-              accessibilityState={{ disabled: true }}
-              accessibilityLabel="Pagar, disponible próximamente"
-              className="rounded-full py-3 items-center mt-2 border border-border bg-white/60"
-            >
-              <Text className="text-inkSubtle font-sansBold text-sm">Pagar · próximamente</Text>
-            </Pressable>
-            {pagosActivos && (
-              <Text className="text-inkSubtle text-[12px] text-center mt-1">El pago desde la app todavía no está disponible para este pedido.</Text>
+            {pagable ? (
+              <>
+                <Pressable
+                  onPress={pagar}
+                  disabled={bloqueado}
+                  accessibilityRole="button"
+                  accessibilityLabel={importes !== null ? `Pagar ${formatearMoneda(importes.total)}` : 'Pagar'}
+                  className={`rounded-full py-3.5 items-center ${bloqueado ? 'bg-border' : 'bg-action'}`}
+                  style={SOMBRA}
+                >
+                  {enviando ? (
+                    <ActivityIndicator color={colors.white} />
+                  ) : (
+                    <Text className="text-white font-sansBold text-sm">Pagar{importes !== null ? ` ${formatearMoneda(importes.total)}` : ''}</Text>
+                  )}
+                </Pressable>
+                <Pressable onPress={enviar} disabled={bloqueado} accessibilityRole="button" className="py-3 items-center mt-1">
+                  <Text className="text-sm font-sansSemiBold" style={{ color: bloqueado ? colors.inkSubtle : AZUL_TEXTO }}>
+                    Enviar solo la petición, sin pagar
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Pressable
+                  onPress={enviar}
+                  disabled={bloqueado}
+                  accessibilityRole="button"
+                  className={`rounded-full py-3.5 items-center ${bloqueado ? 'bg-border' : 'bg-action'}`}
+                  style={SOMBRA}
+                >
+                  {enviando ? <ActivityIndicator color={colors.white} /> : <Text className="text-white font-sansBold text-sm">Enviar petición de obra</Text>}
+                </Pressable>
+                {info.disponible ? (
+                  <Text className="text-inkSubtle text-[12px] text-center mt-2">
+                    Este pedido no se puede pagar directamente (tiene un rango de precio o partidas sin precio). Administración confirmará el precio.
+                  </Text>
+                ) : (
+                  <Pressable
+                    disabled
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: true }}
+                    accessibilityLabel="Pagar, disponible próximamente"
+                    className="rounded-full py-3 items-center mt-2 border border-border bg-white/60"
+                  >
+                    <Text className="text-inkSubtle font-sansBold text-sm">Pagar · próximamente</Text>
+                  </Pressable>
+                )}
+              </>
             )}
           </BarraInferior>
         </>
@@ -1515,18 +1607,22 @@ function Contacto({ partida, onVolver }: { partida: PartidaCatalogo | null; onVo
 }
 
 // ---------------------------------------------------------------------------
-function Enviado({ onVolver }: { onVolver: () => void }) {
+function Enviado({ onVolver, pagado }: { onVolver: () => void; pagado: boolean }) {
+  const info = usePagoPedidoInfo();
   return (
     <View className="flex-1 bg-canvas">
-      <ScreenHeader title="Petición enviada" />
+      <ScreenHeader title={pagado ? 'Pago retenido' : 'Petición enviada'} />
       <View className="flex-1 px-4 pt-6 items-center">
         <View className="bg-actionTint rounded-full items-center justify-center" style={{ width: 72, height: 72 }}>
           <Feather name="check" size={36} color={colors.action} />
         </View>
-        <Text className="text-ink text-lg font-sansBold mt-4 text-center">Hemos recibido tu petición</Text>
+        <Text className="text-ink text-lg font-sansBold mt-4 text-center">{pagado ? 'Hemos recibido tu petición y tu pago' : 'Hemos recibido tu petición'}</Text>
         <Text className="text-inkMuted text-sm mt-2 text-center leading-relaxed">
-          Administración la revisará antes de publicar tu obra. Si necesita algo más, te lo pedirá. El precio que has visto es solo una referencia y no es una oferta.
+          {pagado
+            ? 'El importe queda retenido en tu tarjeta: todavía no se ha cobrado. Administración revisará tu pedido y, solo si la obra es viable, lo cobrará; si no lo es, se libera y no se te cobra nada. Verás el estado en Peticiones.'
+            : 'Administración la revisará antes de publicar tu obra. Si necesita algo más, te lo pedirá. El precio que has visto es solo una referencia y no es una oferta.'}
         </Text>
+        <Text className="text-inkMuted text-sm mt-3 text-center leading-relaxed">{avisoPlazoObra(info.plazo_min_dias)}</Text>
         <Pressable onPress={onVolver} accessibilityRole="button" className="bg-action rounded-xl py-3 px-6 items-center mt-6">
           <Text className="text-white font-sansBold text-sm">Volver al catálogo</Text>
         </Pressable>

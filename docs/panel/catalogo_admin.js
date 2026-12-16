@@ -714,11 +714,18 @@ async function catSolicitudes(cont) {
   const C = window.__cat; let l;
   try { l = await rpc('panel_sol_listar'); } catch (e) { cont.innerHTML = `<div class="panel" style="padding:14px 18px">${esc(mensajeError(e))} <span class="suave">(¿Está ejecutada la migración 0106?)</span></div>`; return; }
   C.solNuevas = l.filter((x) => x.estado === 'enviada').length; catTabs();
+  // Pagos de pedidos (migración 0122): si aún no está, todo sigue igual y no se enseña nada de pagos
+  let pagos = []; let ajP = null;
+  try { pagos = await rpc('panel_cat_pagos'); ajP = await rpc('panel_pago_pedidos_ajustes'); } catch (e) { pagos = []; ajP = null; }
+  const pagoDe = (x) => pagos.find((p) => p.solicitud_id === x.id && ['retenido', 'cobrado', 'iniciado'].includes(p.estado)) || pagos.find((p) => p.solicitud_id === x.id) || null;
+  const porDecidir = pagos.filter((p) => p.estado === 'retenido').length;
   const ET = { enviada: ['Recibida', 'aviso'], en_revision: ['En revisión', 'aviso'], publicada_como_obra: ['Publicada', 'ok'], descartada: ['No publicada', 'neutro'], cancelada: ['Cancelada', 'neutro'] };
   const eur = (n) => n == null ? '—' : Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
   cont.innerHTML = `<div class="panel"><div style="padding:14px 18px 0"><b>Solicitudes de los particulares</b>
     <p class="suave">Cambias el estado a mano y escribes el precio final y el mensaje. El cliente lo ve en la app (sección «Mis pedidos»); no se envía ningún correo.
-    Las estimaciones son orientativas: ninguna decisión se toma por una puntuación o un cálculo automático.</p></div><div id="cat-sols"></div></div>`;
+    Las estimaciones son orientativas: ninguna decisión se toma por una puntuación o un cálculo automático.</p></div>
+    ${ajP ? catPagoAjustesHtml(ajP, porDecidir) : ''}<div id="cat-sols"></div></div>`;
+  if (ajP) catPagoAjustesEventos(cont);
   $('#cat-sols').innerHTML = htmlTabla('cat-sols', [
     { t: 'Cliente', f: (x) => `<b>${esc(x.persona || '—')}</b><span class="sub">${esc(x.telefono || '')}</span>` },
     { t: 'Solicitud', f: (x) => x.tipo === 'catalogo' ? `${x.lineas.length} partida(s)<span class="sub">Estimación ${eur(x.total_bajo)} a ${eur(x.total_alto)}${x.parcial ? ' (parcial)' : ''}</span>` : `Personalizado<span class="sub">${esc((x.descripcion || '').slice(0, 90))}</span>` },
@@ -726,18 +733,61 @@ async function catSolicitudes(cont) {
     { t: 'Fecha', f: (x) => fechaHora(x.creada), s: (x) => x.creada },
     { t: 'Estado', f: (x) => `<span class="e ${ET[x.estado][1]}">${ET[x.estado][0]}</span>` },
     { t: 'Precio final', f: (x) => eur(x.precio_final) },
+    ...(ajP ? [{ t: 'Pago', f: (x) => { const g = pagoDe(x); return g ? `<span class="e ${CAT_PAGO_ET[g.estado][1]}">${CAT_PAGO_ET[g.estado][0]}</span><span class="sub">${eur(g.total_cents / 100)}${g.alerta ? ' · ⚠ ' + (g.alerta === 'contracargo' ? 'contracargo' : 'reembolso externo') : ''}</span>` : '—'; } }] : []),
     { t: '', cls: 'acc', f: (x) => x.estado === 'cancelada' ? '' : `<button class="btn peq" data-sol="${esc(x.id)}">Gestionar</button>` },
   ], l, 'Todavía no hay solicitudes.');
-  cont.onclick = (ev) => { const b = ev.target.closest('[data-sol]'); if (!b) return; const x = l.find((y) => y.id === b.dataset.sol); if (x) catSolVentana(x, cont); };
+  cont.onclick = (ev) => { const b = ev.target.closest('[data-sol]'); if (!b) return; const x = l.find((y) => y.id === b.dataset.sol); if (x) catSolVentana(x, cont, pagoDe(x)); };
 }
 
-function catSolVentana(x, cont) {
+// ───────── Pago de pedidos con retención (migración 0122) ─────────
+const CAT_PAGO_ET = { iniciado: ['Sin completar', 'neutro'], retenido: ['Retenido', 'aviso'], cobrado: ['Cobrado', 'ok'], liberado: ['Liberado', 'neutro'], fallido: ['Fallido', 'neutro'] };
+function catPagoAjustesHtml(a, porDecidir) {
+  return `<div style="padding:10px 18px 4px"><details ${a.activo ? '' : 'open'}><summary style="cursor:pointer"><b>Pago de pedidos</b> <span class="e ${a.activo ? 'ok' : 'neutro'}">${a.activo ? 'Activo' : 'Apagado'}</span>${porDecidir ? ` <span class="e aviso">${porDecidir} pago(s) retenido(s) por decidir</span>` : ''}</summary>
+    <p class="suave peq">El cliente paga con tarjeta, pero el dinero solo queda <b>retenido</b>. Tú confirmas que la obra es viable (se cobra) o lo liberas (no se cobra nada). Solo se ofrece en pedidos con un precio único (sin rangos ni partidas sin precio). Sin porcentaje de IVA, el pago no se ofrece. Es independiente del interruptor de pagos de obras.</p>
+    <div class="cat-f"><div><label for="pp-iva">IVA que se suma (%)</label><input type="text" inputmode="decimal" id="pp-iva" value="${a.iva_pct == null ? '' : String(a.iva_pct).replace('.', ',')}" placeholder="Lo fijas tú (con tu asesor)" /></div>
+      <div><label for="pp-plazo">Plazo mínimo de la obra (días)</label><input type="text" inputmode="numeric" id="pp-plazo" value="${a.plazo_min_dias}" /></div>
+      <div><label for="pp-act">Pago activo</label><select id="pp-act"><option value="0" ${a.activo ? '' : 'selected'}>Apagado</option><option value="1" ${a.activo ? 'selected' : ''}>Activo</option></select></div></div>
+    <p class="suave peq">Los administradores ven el botón de pago aunque esté apagado, para probar (usa Stripe en modo prueba). La retención de una tarjeta caduca sola, normalmente a los 7 días: decide antes.</p>
+    <div class="cat-av" id="pp-av"></div><p style="margin:8px 0 10px"><button class="btn primario" id="pp-guardar">Guardar ajustes de pago</button></p></details></div>`;
+}
+function catPagoAjustesEventos(cont) {
+  const g = $('#pp-guardar'); if (!g) return;
+  g.onclick = async () => {
+    const av = $('#pp-av'); av.className = 'cat-av mal';
+    const ivaTxt = $('#pp-iva').value.trim().replace(',', '.');
+    const iva = ivaTxt === '' ? null : Number(ivaTxt); const plazo = Number($('#pp-plazo').value.trim());
+    if (iva !== null && (!isFinite(iva) || iva < 0 || iva > 30)) { av.textContent = 'El IVA debe ser un número entre 0 y 30.'; return; }
+    if (!Number.isInteger(plazo) || plazo < 1 || plazo > 90) { av.textContent = 'El plazo mínimo debe ser un número de días entre 1 y 90.'; return; }
+    const activo = $('#pp-act').value === '1';
+    if (activo && iva === null) { av.textContent = 'Para activar el pago hay que fijar antes el porcentaje de IVA.'; return; }
+    if (activo && !window.confirm('Vas a ofrecer el pago con tarjeta a los particulares. ¿Está Stripe configurado y el IVA validado por tu asesor?')) return;
+    g.disabled = true;
+    try { await rpc('panel_pago_pedidos_guardar', { p_activo: activo, p_iva_pct: iva, p_plazo_min_dias: plazo }); aviso('Ajustes de pago guardados.'); await catSolicitudes(cont); }
+    catch (e) { av.textContent = mensajeError(e); g.disabled = false; }
+  };
+}
+async function catPagoDecidir(pago, decision) {
+  const { data, error } = await sb.functions.invoke('stripe-decidir-pedido', { body: { pago_id: pago.id, decision } });
+  if (error) { let m = 'No se ha podido completar la operación.'; try { const c = error.context && typeof error.context.json === 'function' ? await error.context.json() : null; if (c && typeof c.error === 'string') m = c.error; } catch (e) { /* sin detalle */ } throw new Error(m); }
+  return data;
+}
+
+function catSolVentana(x, cont, pg) {
   const eur = (n) => n == null ? '—' : Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
   const lin = x.tipo === 'catalogo'
     ? `<div class="tabla-caja"><table class="t"><thead><tr><th>Partida</th><th>Cantidad</th><th>Acabado</th><th>Modalidad</th><th>Subtotal (estimado)</th></tr></thead><tbody>${x.lineas.map((y) => `<tr><td>${esc(y.nombre)}</td><td>${esc(y.cantidad)} ${esc(y.unidad)}</td><td>${esc(y.acabado)}</td><td>${y.modalidad === 'solo_mano_obra' ? 'Sin materiales' : 'Con materiales'}</td><td>${y.sin_precio ? 'Sin precio' : eur(y.subtotal_bajo) + ' a ' + eur(y.subtotal_alto)}</td></tr>`).join('')}</tbody></table></div>`
     : `<p>${esc(x.descripcion || '')}</p><p class="suave peq">${[x.tipo_trabajo, x.superficie ? x.superficie + ' m²' : '', x.plazo].filter(Boolean).map(esc).join(' · ')}${x.fotos ? ' · ' + x.fotos + ' foto(s)' : ''}</p>`;
   const donde = (x.cp || x.localidad || x.nota_obra) ? `<p><b>Obra:</b> ${esc([x.cp, x.localidad].filter(Boolean).join(' ') || 'sin zona indicada')}${x.nota_obra ? `<br><span class="suave">Nota del cliente: ${esc(x.nota_obra)}</span>` : ''}</p>` : '<p class="suave peq">El cliente no indicó zona de la obra.</p>';
-  abrirVentana(`<h2>Solicitud de ${esc(x.persona || 'cliente')}</h2>${donde}${lin}
+  const eurP = (c) => (c / 100).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+  const pagoHtml = pg ? `<div class="panel" style="padding:12px 16px;margin:12px 0"><b>Pago del pedido</b> <span class="e ${CAT_PAGO_ET[pg.estado][1]}">${CAT_PAGO_ET[pg.estado][0]}</span>
+      <p style="margin:6px 0">${eurP(pg.base_cents)} + ${eurP(pg.iva_cents)} de IVA (${esc(String(pg.iva_pct).replace('.', ','))} %) = <b>${eurP(pg.total_cents)}</b></p>
+      ${pg.alerta ? `<p class="cat-av mal" style="display:block">⚠ Stripe avisa de un ${pg.alerta === 'contracargo' ? 'contracargo' : 'reembolso hecho fuera de la app'}. Revísalo en Stripe antes de decidir.</p>` : ''}
+      ${pg.estado === 'retenido' ? `<p class="suave peq">Retenido el ${esc(fechaHora(pg.retenido_en))}. La retención de una tarjeta caduca sola, normalmente a los 7 días: decide antes. «Cobrar» = la obra es viable. «Liberar» = no se cobra nada al cliente (explícale el motivo en el mensaje).</p>
+        <p style="margin:8px 0 0"><button class="btn primario" id="pg-cobrar">Cobrar ${eurP(pg.total_cents)}</button> <button class="btn mal" id="pg-liberar">Liberar sin cobrar</button></p><div class="cat-av" id="pg-av"></div>` : ''}
+      ${pg.estado === 'cobrado' ? `<p class="suave peq">Cobrado el ${esc(fechaHora(pg.cobrado_en))}. Para devolver dinero, hazlo desde Stripe.</p>` : ''}
+      ${pg.estado === 'liberado' ? `<p class="suave peq">Liberado el ${esc(fechaHora(pg.liberado_en))}: no se cobró nada.</p>` : ''}
+      ${pg.estado === 'iniciado' ? '<p class="suave peq">El cliente empezó a pagar pero no ha terminado. No hay dinero retenido.</p>' : ''}</div>` : '';
+  abrirVentana(`<h2>Solicitud de ${esc(x.persona || 'cliente')}</h2>${donde}${lin}${pagoHtml}
     <div class="cat-f" style="margin-top:12px"><div><label for="sol-est">Estado</label><select id="sol-est">${[['enviada', 'Recibida'], ['en_revision', 'En revisión'], ['publicada_como_obra', 'Publicada'], ['descartada', 'No publicada']].map((o) => `<option value="${o[0]}" ${o[0] === x.estado ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
       <div><label for="sol-precio">Precio final (€, lo escribes tú)</label><input type="text" inputmode="decimal" id="sol-precio" value="${x.precio_final == null ? '' : String(x.precio_final).replace('.', ',')}" /></div></div>
     ${x.fotos ? `<p style="margin-top:10px"><button class="btn peq" id="sol-fotos-b">Ver las ${x.fotos} foto(s)</button> <span class="suave peq">Aceptadas por el cliente ${x.fotos_consentimiento ? esc(fechaHora(x.fotos_consentimiento)) : ''}. Solo para valorar la obra: no las descargues ni las compartas fuera de 3B.</span></p><div id="sol-fotos" style="display:flex;flex-wrap:wrap;gap:8px"></div>` : ''}
@@ -746,6 +796,17 @@ function catSolVentana(x, cont) {
     <div class="cat-av" id="sol-av"></div>
     <p style="margin:12px 0 0"><button class="btn primario" id="sol-guardar">Guardar</button> <button class="btn" id="sol-cerrar">Cerrar</button></p>`);
   $('#sol-cerrar').onclick = cerrarVentana;
+  if (pg && pg.estado === 'retenido') {
+    const decidir = (decision) => async (ev) => {
+      const pregunta = decision === 'cobrar' ? `¿Cobrar ${eurP(pg.total_cents)} al cliente? Confirmas que la obra es viable.` : '¿Liberar la retención? No se cobrará nada al cliente.';
+      if (!window.confirm(pregunta)) return;
+      const av = $('#pg-av'); av.className = 'cat-av mal'; av.textContent = '';
+      $('#pg-cobrar').disabled = true; $('#pg-liberar').disabled = true;
+      try { await catPagoDecidir(pg, decision); cerrarVentana(); aviso(decision === 'cobrar' ? 'Pago cobrado.' : 'Retención liberada: no se ha cobrado nada.'); await catSolicitudes(cont); }
+      catch (e) { av.textContent = mensajeError(e); $('#pg-cobrar').disabled = false; $('#pg-liberar').disabled = false; }
+    };
+    $('#pg-cobrar').onclick = decidir('cobrar'); $('#pg-liberar').onclick = decidir('liberar');
+  }
   if (x.fotos) $('#sol-fotos-b').onclick = async (ev) => { ev.target.disabled = true; const caja = $('#sol-fotos'); caja.innerHTML = '<span class="suave">Cargando…</span>';
     try { const rs = await sb.storage.from('catalogo-fotos').createSignedUrls(x.fotos_rutas || [], 600); if (rs.error) throw rs.error;
       caja.innerHTML = (rs.data || []).filter((f) => f.signedUrl).map((f) => `<a href="${esc(f.signedUrl)}" target="_blank" rel="noopener noreferrer"><img src="${esc(f.signedUrl)}" alt="Foto de la obra" style="width:150px;height:150px;object-fit:cover;border-radius:10px" /></a>`).join('') || '<span class="suave">No se han podido cargar las fotos.</span>'; }
@@ -756,6 +817,7 @@ function catSolVentana(x, cont) {
     const av = $('#sol-av'); av.className = 'cat-av mal';
     if (precio !== null && (!isFinite(precio) || precio < 0)) { av.textContent = 'El precio final no es un número válido.'; return; }
     if (est === 'descartada' && !msg) { av.textContent = 'Escribe un mensaje al cliente explicando por qué no se publica.'; return; }
+    if (pg && pg.estado === 'retenido' && (est === 'descartada') && !window.confirm('Este pedido tiene un pago RETENIDO. Si lo marcas como no publicado, acuérdate de liberar la retención. ¿Guardar igualmente?')) return;
     const b = $('#sol-guardar'); b.disabled = true;
     try { await rpc('panel_sol_gestionar', { p_id: x.id, p_estado: est, p_precio_final: precio, p_mensaje: msg || null, p_notas: $('#sol-nota').value.trim() || null });
       cerrarVentana(); aviso('Solicitud actualizada. El cliente lo verá en la app.'); await catSolicitudes(cont); }

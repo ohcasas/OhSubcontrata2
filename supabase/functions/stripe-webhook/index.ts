@@ -25,6 +25,23 @@ Deno.serve(async (req) => {
   }
 
   try {
+    // Pagos de pedidos del catálogo (retención y cobro por Administración): tienen su propio flujo y no tocan los pagos de obras.
+    const objeto = evento.data.object as { id?: string; metadata?: Record<string, string> | null; payment_intent?: unknown };
+    if (evento.type.startsWith("payment_intent.") && objeto.metadata?.tipo === "catalogo") {
+      const estados: Record<string, string> = {
+        "payment_intent.amount_capturable_updated": "retenido",
+        "payment_intent.succeeded": "cobrado",
+        "payment_intent.canceled": "liberado",
+        "payment_intent.payment_failed": "fallido",
+      };
+      const nuevo = estados[evento.type];
+      if (nuevo) {
+        const { error } = await admin.rpc("catalogo_pago_marcar", { p_payment_intent: objeto.id, p_estado: nuevo });
+        if (error) throw error;
+      }
+      return new Response("ok", { status: 200 });
+    }
+
     if (evento.type === "payment_intent.succeeded") {
       const pi = evento.data.object;
       const { error } = await admin.rpc("pago_marcar_retenido", { p_payment_intent: pi.id });
@@ -41,6 +58,8 @@ Deno.serve(async (req) => {
         p_payment_intent: pi ?? null, p_tipo: "contracargo", p_detalle: d.reason ?? null,
       });
       if (error) throw error;
+      const { error: eCat } = await admin.rpc("catalogo_pago_alerta", { p_payment_intent: pi ?? null, p_tipo: "contracargo" });
+      if (eCat) throw eCat;
     } else if (evento.type === "charge.refunded") {
       // Reembolso hecho fuera de la app (los de la app ya los tiene controlados el pago)
       const c = evento.data.object;
@@ -49,6 +68,8 @@ Deno.serve(async (req) => {
         p_payment_intent: pi ?? null, p_tipo: "reembolso_externo", p_detalle: null,
       });
       if (error) throw error;
+      const { error: eCat } = await admin.rpc("catalogo_pago_alerta", { p_payment_intent: pi ?? null, p_tipo: "reembolso_externo" });
+      if (eCat) throw eCat;
     } else if (evento.type === "account.updated") {
       const c = evento.data.object;
       // Las cuentas nuevas son Accounts v2: su estado real lo lee stripe-onboarding.
