@@ -5,6 +5,8 @@ import { colors } from '../../design-system/tokens';
 import { mensajeDeError } from '../../services/peticiones';
 import { cancelarSolicitud, marcarSolicitudVista, misSolicitudes, type EstadoSolicitud, type SolicitudCatalogo } from '../../services/catalogo';
 import { formatearMoneda } from '../../utils/moneda';
+import { useHojaDePago } from '../../services/stripeNativo';
+import { crearPagoPedido, esPagable, importesConIva, misPagosPedido, usePagoPedidoInfo, type PagoPedido } from '../../services/pagoPedido';
 import { AZUL_TEXTO, Vidrio } from './cristal';
 
 const ESTADO: Record<EstadoSolicitud, { texto: string; ayuda: string; fondo: string; color: string }> = {
@@ -33,11 +35,18 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
   const [refrescando, setRefrescando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
+  const [pagos, setPagos] = useState<PagoPedido[]>([]);
+  const [pagando, setPagando] = useState<string | null>(null);
+  const [errorPago, setErrorPago] = useState<string | null>(null);
+  const info = usePagoPedidoInfo();
+  const abrirHoja = useHojaDePago();
 
   const cargar = useCallback(async () => {
     setError(null);
     try {
-      setItems(await misSolicitudes());
+      const [lista, mis] = await Promise.all([misSolicitudes(), misPagosPedido()]);
+      setItems(lista);
+      setPagos(mis);
     } catch (e) {
       setError(mensajeDeError(e));
     }
@@ -61,6 +70,22 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
         })
         .catch(() => undefined);
     }
+  };
+
+  /** El pago más reciente de cada pedido (el servidor solo deja uno vivo; los liberados o fallidos quedan detrás). */
+  const pagoDe = (id: string): PagoPedido | undefined => pagos.find((p) => p.solicitud_id === id);
+
+  const completarPago = async (s: SolicitudCatalogo) => {
+    setPagando(s.id);
+    setErrorPago(null);
+    try {
+      const r = await abrirHoja(await crearPagoPedido(s.id));
+      if (!r.ok && r.cancelado !== true) setErrorPago(`No se ha podido completar el pago. No se ha cobrado nada. ${r.error ?? ''}`.trim());
+      await cargar();
+    } catch (e) {
+      setErrorPago(mensajeDeError(e));
+    }
+    setPagando(null);
   };
 
   const cancelar = (s: SolicitudCatalogo) => {
@@ -97,6 +122,11 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
       {error !== null && (
         <Text accessibilityRole="alert" className="text-sm font-sansSemiBold" style={{ color: '#9B1C1C' }}>
           {error}
+        </Text>
+      )}
+      {errorPago !== null && (
+        <Text accessibilityRole="alert" className="text-sm font-sansSemiBold" style={{ color: '#9B1C1C' }}>
+          {errorPago}
         </Text>
       )}
       {error === null && items.length === 0 && (
@@ -147,6 +177,59 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
               </View>
             )}
 
+            {(() => {
+              const pg = pagoDe(s.id);
+              if (pg !== undefined && pg.estado === 'retenido') {
+                return (
+                  <View className="mt-2 rounded-xl p-3" style={{ backgroundColor: '#E4EEFF' }}>
+                    <Text className="text-xs font-sansBold mb-0.5" style={{ color: '#2B4260' }}>
+                      Pago retenido · {euros(pg.total_cents / 100)}
+                    </Text>
+                    <Text className="text-sm" style={{ color: '#0B1F35' }}>
+                      Todavía no se ha cobrado. Solo se cobrará cuando Administración confirme que la obra es viable; si no lo es, se libera y no se te cobra nada.
+                    </Text>
+                  </View>
+                );
+              }
+              if (pg !== undefined && pg.estado === 'cobrado') {
+                return (
+                  <Text className="text-sm font-sansBold mt-2" style={{ color: '#14683A' }}>
+                    Pagado · {euros(pg.total_cents / 100)}
+                  </Text>
+                );
+              }
+              if (pg !== undefined && pg.estado === 'liberado') {
+                return (
+                  <Text className="text-sm mt-2" style={{ color: '#2B4260' }}>
+                    Pago liberado: no se te ha cobrado nada.
+                  </Text>
+                );
+              }
+              if (s.tipo === 'catalogo' && s.estado === 'enviada' && info.disponible && info.iva_pct !== null && esPagable(s.total_bajo, s.total_alto, s.parcial) && s.total_bajo !== null) {
+                const im = importesConIva(s.total_bajo, info.iva_pct);
+                return (
+                  <View className="mt-3">
+                    <Pressable
+                      onPress={() => completarPago(s)}
+                      disabled={pagando !== null}
+                      accessibilityRole="button"
+                      className="rounded-full py-3 items-center"
+                      style={{ backgroundColor: pagando !== null ? '#C9D3E0' : '#1951FC' }}
+                    >
+                      {pagando === s.id ? (
+                        <ActivityIndicator color="#FFFFFF" />
+                      ) : (
+                        <Text className="text-white text-sm font-sansBold">Pagar {euros(im.total)} (IVA incluido)</Text>
+                      )}
+                    </Pressable>
+                    <Text className="text-[11.5px] mt-1.5" style={{ color: '#2B4260' }}>
+                      El importe queda retenido en tu tarjeta y solo se cobra cuando Administración confirme que la obra es viable.
+                    </Text>
+                  </View>
+                );
+              }
+              return null;
+            })()}
             {desplegada && (
               <View className="mt-3">
                 <Text className="text-xs mb-2" style={{ color: '#2B4260' }}>
@@ -186,7 +269,7 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
                     {s.descripcion}
                   </Text>
                 )}
-                {s.estado === 'enviada' && (
+                {s.estado === 'enviada' && !['retenido', 'cobrado'].includes(pagoDe(s.id)?.estado ?? '') && (
                   <Pressable onPress={() => cancelar(s)} accessibilityRole="button" className="mt-3 self-start">
                     <Text className="text-sm font-sansSemiBold" style={{ color: '#9B1C1C' }}>
                       Cancelar solicitud

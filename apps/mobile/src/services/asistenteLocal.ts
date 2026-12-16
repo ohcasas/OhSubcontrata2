@@ -115,8 +115,14 @@ const TEMAS: Tema[] = [
   },
   {
     id: 'pago', categoria: 'precios', grupos: 'todos', pregunta: '¿Cómo se paga?',
-    claves: ['se paga', 'pagan', 'pagos', 'pagar', 'pago', 'tarjeta', 'cobrar', 'factura', 'bizum', 'transferencia', 'cuanto tengo que pagar'],
-    respuesta: 'Todavía no se puede pagar desde la app. Por eso no necesitas escribir ningún dato de tarjeta ni de cuenta. Si te piden un pago fuera de la app, desconfía y avisa a Administración.',
+    claves: ['se paga', 'pagan', 'pagos', 'pagar', 'pago', 'tarjeta', 'cobrar', 'factura', 'bizum', 'transferencia', 'cuanto tengo que pagar', 'retenido', 'retencion'],
+    respuesta: 'Si tu pedido se puede pagar desde la app, verás el botón «Pagar». El importe (con IVA) queda retenido en tu tarjeta y solo se cobra cuando Administración confirme que la obra es viable; si no lo es, se libera y no se te cobra nada. Si no ves el botón, envía la petición y Administración te contactará.\n\nLos datos de la tarjeta los gestiona el sistema de pago: nunca los escribas en chats, notas ni aquí. Si te piden un pago fuera de la app, desconfía y avisa a Administración.',
+  },
+  {
+    id: 'plazo_obra', categoria: 'precios', grupos: PART, pregunta: '¿Cuándo se haría mi obra?',
+    claves: ['cuando se haria', 'cuando empieza la obra', 'cuando empiezan', 'plazo minimo', 'una semana', 'cuanto tardan en empezar', 'fecha de la obra', 'cuando vienen'],
+    respuesta: 'La obra se realizaría como mínimo una semana después de confirmarla, para organizar al equipo y los materiales. El plazo mínimo aparece en tu pedido. La fecha concreta la acuerda Administración contigo y la verás en la Agenda.',
+    accion: { texto: 'Abrir la Agenda', destino: 'Agenda' },
   },
   {
     id: 'pr_precio_obra', categoria: 'precios', grupos: OBRAS, pregunta: '¿Quién pone el precio de una obra?',
