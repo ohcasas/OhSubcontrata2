@@ -126,8 +126,8 @@ export default function RegistroParticularScreen() {
         <Text className="text-ink text-xl font-sansBold text-center mb-2">Cuenta creada</Text>
         <Text className="text-inkMuted text-sm text-center mb-6">
           {requiereConfirmacionEmail
-            ? 'Revisa tu correo y confirma tu cuenta. Después comprobaremos tus datos (podemos llamarte) antes de activarla: te avisaremos cuando esté lista.'
-            : 'Tu cuenta está creada. Comprobaremos tus datos (podemos llamarte) antes de activarla: te avisaremos cuando esté lista.'}
+            ? 'Revisa tu correo y confirma tu cuenta. Después ya podrás entrar y hacer tu pedido.'
+            : 'Tu cuenta está creada y ya puedes usarla.'}
         </Text>
         {requiereConfirmacionEmail && (
           <Pressable onPress={() => navigation.navigate('Login')} className="bg-action rounded-xl py-3 px-6">
