@@ -9,8 +9,7 @@ import ScreenHeader from '../../components/ScreenHeader';
 import type { ParticularTabParamList } from '../../navigation/types';
 import { formatearMoneda } from '../../utils/moneda';
 import { mensajeDeError } from '../../services/peticiones';
-import { useHojaDePago } from '../../services/stripeNativo';
-import { avisoPlazoObra, crearPagoPedido, esPagable, importesConIva, usePagoPedidoInfo } from '../../services/pagoPedido';
+import { avisoPlazoObra, esPagable, importesConIva, iniciarPagoPedido, usePagoPedidoInfo } from '../../services/pagoPedido';
 import { iconoCatalogo } from './iconosCatalogo';
 import DatosObraForm from './DatosObraForm';
 import NovedadesEntrada from './NovedadesEntrada';
@@ -51,7 +50,7 @@ import {
 type Vista =
   | { t: 'categoria'; categoria: CategoriaCatalogo }
   | { t: 'detalle'; categoria: CategoriaCatalogo | null; partida: PartidaCatalogo }
-  | { t: 'enviado'; pagado?: boolean }
+  | { t: 'enviado'; pagado?: boolean | 'en_curso' }
   | { t: 'otro' }
   | { t: 'contacto'; partida: PartidaCatalogo | null };
 
@@ -211,7 +210,7 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
       case 'enviado':
         return (
           <Enviado
-            pagado={vista.pagado === true}
+            pagado={vista.pagado ?? false}
             onVolver={() => {
               aRaiz();
               if (raiz === 'pedido') navigation.navigate('Inicio');
@@ -1294,10 +1293,9 @@ function Presupuesto({
   onCantidad: (i: number, n: number) => void;
   onQuitar: (i: number) => void;
   onVolver: () => void;
-  onEnviado: (pagado: boolean) => void;
+  onEnviado: (pagado: boolean | 'en_curso') => void;
 }) {
   const info = usePagoPedidoInfo();
-  const abrirHoja = useHojaDePago();
   // Si el pago se corta, la petición ya está creada: se reutiliza mientras el pedido no cambie (no se duplica)
   const creada = useRef<{ id: string; clave: string } | null>(null);
   const [est, setEst] = useState<Estimacion | null>(null);
@@ -1367,17 +1365,10 @@ function Presupuesto({
         id = await enviarSolicitudCatalogo(cesta, obra, fotos);
         creada.current = { id, clave };
       }
-      const secreto = await crearPagoPedido(id);
-      const r = await abrirHoja(secreto);
-      if (r.ok) {
-        onEnviado(true);
-        return;
-      }
-      setError(
-        r.cancelado === true
-          ? 'Has cerrado el pago. Tu petición ya está enviada y no se ha cobrado nada: puedes pagar ahora o más tarde desde Peticiones.'
-          : `No se ha podido completar el pago. No se ha cobrado nada. ${r.error ?? ''}`.trim(),
-      );
+      await iniciarPagoPedido(id);
+      // El pago se completa en la página del banco: la petición ya está creada y el resultado se verá en Peticiones
+      onEnviado('en_curso');
+      return;
     } catch (e) {
       const d = detalleTecnico(e);
       setError(d !== null ? `${mensajeDeError(e)} (${d})` : mensajeDeError(e));
@@ -1607,18 +1598,20 @@ function Contacto({ partida, onVolver }: { partida: PartidaCatalogo | null; onVo
 }
 
 // ---------------------------------------------------------------------------
-function Enviado({ onVolver, pagado }: { onVolver: () => void; pagado: boolean }) {
+function Enviado({ onVolver, pagado }: { onVolver: () => void; pagado: boolean | 'en_curso' }) {
   const info = usePagoPedidoInfo();
   return (
     <View className="flex-1 bg-canvas">
-      <ScreenHeader title={pagado ? 'Pago retenido' : 'Petición enviada'} />
+      <ScreenHeader title={pagado === 'en_curso' ? 'Completa el pago' : pagado ? 'Pago retenido' : 'Petición enviada'} />
       <View className="flex-1 px-4 pt-6 items-center">
         <View className="bg-actionTint rounded-full items-center justify-center" style={{ width: 72, height: 72 }}>
           <Feather name="check" size={36} color={colors.action} />
         </View>
-        <Text className="text-ink text-lg font-sansBold mt-4 text-center">{pagado ? 'Hemos recibido tu petición y tu pago' : 'Hemos recibido tu petición'}</Text>
+        <Text className="text-ink text-lg font-sansBold mt-4 text-center">{pagado === true ? 'Hemos recibido tu petición y tu pago' : 'Hemos recibido tu petición'}</Text>
         <Text className="text-inkMuted text-sm mt-2 text-center leading-relaxed">
-          {pagado
+          {pagado === 'en_curso'
+            ? 'Hemos abierto la página segura de tu banco para que completes el pago. Si la cierras sin pagar, no se te cobra nada y puedes pagar más tarde desde Peticiones. Cuando el banco confirme el pago, el importe queda retenido en tu tarjeta (no se cobra): Administración revisará tu pedido y, solo si la obra es viable, lo cobrará; si no lo es, se libera. Verás el estado en Peticiones.'
+            : pagado
             ? 'El importe queda retenido en tu tarjeta: todavía no se ha cobrado. Administración revisará tu pedido y, solo si la obra es viable, lo cobrará; si no lo es, se libera y no se te cobra nada. Verás el estado en Peticiones.'
             : 'Administración la revisará antes de publicar tu obra. Si necesita algo más, te lo pedirá. El precio que has visto es solo una referencia y no es una oferta.'}
         </Text>

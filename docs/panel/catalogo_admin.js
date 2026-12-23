@@ -733,21 +733,23 @@ async function catSolicitudes(cont) {
     { t: 'Fecha', f: (x) => fechaHora(x.creada), s: (x) => x.creada },
     { t: 'Estado', f: (x) => `<span class="e ${ET[x.estado][1]}">${ET[x.estado][0]}</span>` },
     { t: 'Precio final', f: (x) => eur(x.precio_final) },
-    ...(ajP ? [{ t: 'Pago', f: (x) => { const g = pagoDe(x); return g ? `<span class="e ${CAT_PAGO_ET[g.estado][1]}">${CAT_PAGO_ET[g.estado][0]}</span><span class="sub">${eur(g.total_cents / 100)}${g.alerta ? ' · ⚠ ' + (g.alerta === 'contracargo' ? 'contracargo' : 'reembolso externo') : ''}</span>` : '—'; } }] : []),
+    ...(ajP ? [{ t: 'Pago', f: (x) => { const g = pagoDe(x); return g ? `<span class="e ${CAT_PAGO_ET[g.estado][1]}">${CAT_PAGO_ET[g.estado][0]}</span><span class="sub">${eur(g.total_cents / 100)}${g.proveedor === 'stripe' ? ' · Stripe (antiguo)' : ''}${g.alerta ? ' · ⚠ ' + (CAT_ALERTA_ET[g.alerta] || g.alerta) : ''}</span>` : '—'; } }] : []),
     { t: '', cls: 'acc', f: (x) => x.estado === 'cancelada' ? '' : `<button class="btn peq" data-sol="${esc(x.id)}">Gestionar</button>` },
   ], l, 'Todavía no hay solicitudes.');
   cont.onclick = (ev) => { const b = ev.target.closest('[data-sol]'); if (!b) return; const x = l.find((y) => y.id === b.dataset.sol); if (x) catSolVentana(x, cont, pagoDe(x)); };
 }
 
 // ───────── Pago de pedidos con retención (migración 0122) ─────────
+const CAT_ALERTA_ET = { contracargo: 'contracargo', reembolso_externo: 'reembolso externo', importe_distinto: 'importe distinto al esperado' };
 const CAT_PAGO_ET = { iniciado: ['Sin completar', 'neutro'], retenido: ['Retenido', 'aviso'], cobrado: ['Cobrado', 'ok'], liberado: ['Liberado', 'neutro'], fallido: ['Fallido', 'neutro'] };
 function catPagoAjustesHtml(a, porDecidir) {
   return `<div style="padding:10px 18px 4px"><details ${a.activo ? '' : 'open'}><summary style="cursor:pointer"><b>Pago de pedidos</b> <span class="e ${a.activo ? 'ok' : 'neutro'}">${a.activo ? 'Activo' : 'Apagado'}</span>${porDecidir ? ` <span class="e aviso">${porDecidir} pago(s) retenido(s) por decidir</span>` : ''}</summary>
-    <p class="suave peq">El cliente paga con tarjeta, pero el dinero solo queda <b>retenido</b>. Tú confirmas que la obra es viable (se cobra) o lo liberas (no se cobra nada). Solo se ofrece en pedidos con un precio único (sin rangos ni partidas sin precio). Sin porcentaje de IVA, el pago no se ofrece. Es independiente del interruptor de pagos de obras.</p>
+    <p class="suave peq">El cliente paga con tarjeta en el TPV del banco, pero el dinero solo queda <b>retenido</b> (preautorización). Tú confirmas que la obra es viable (se cobra) o lo liberas (no se cobra nada). Solo se ofrece en pedidos con un precio único (sin rangos ni partidas sin precio). Sin porcentaje de IVA, el pago no se ofrece. Es independiente del interruptor de pagos de obras.</p>
     <div class="cat-f"><div><label for="pp-iva">IVA que se suma (%)</label><input type="text" inputmode="decimal" id="pp-iva" value="${a.iva_pct == null ? '' : String(a.iva_pct).replace('.', ',')}" placeholder="Lo fijas tú (con tu asesor)" /></div>
       <div><label for="pp-plazo">Plazo mínimo de la obra (días)</label><input type="text" inputmode="numeric" id="pp-plazo" value="${a.plazo_min_dias}" /></div>
+      <div><label for="pp-prov">TPV del banco</label><select id="pp-prov"><option value="ninguno" ${a.proveedor === 'redsys' ? '' : 'selected'}>Sin configurar</option><option value="redsys" ${a.proveedor === 'redsys' ? 'selected' : ''}>TPV Banco Santander (Redsys)</option></select></div>
       <div><label for="pp-act">Pago activo</label><select id="pp-act"><option value="0" ${a.activo ? '' : 'selected'}>Apagado</option><option value="1" ${a.activo ? 'selected' : ''}>Activo</option></select></div></div>
-    <p class="suave peq">Los administradores ven el botón de pago aunque esté apagado, para probar (usa Stripe en modo prueba). La retención de una tarjeta caduca sola, normalmente a los 7 días: decide antes.</p>
+    <p class="suave peq">Elige «TPV Banco Santander» solo cuando las claves del banco ya estén en Supabase y hayas probado en el entorno de pruebas del banco (guía: docs/pagos/PREPARACION_TPV_SANTANDER.md). Con «Sin configurar» el pago no se ofrece a nadie. Los administradores ven el botón de pago aunque esté apagado, para probar. La retención de una tarjeta caduca sola, normalmente a los 7 días: decide antes.</p>
     <div class="cat-av" id="pp-av"></div><p style="margin:8px 0 10px"><button class="btn primario" id="pp-guardar">Guardar ajustes de pago</button></p></details></div>`;
 }
 function catPagoAjustesEventos(cont) {
@@ -760,14 +762,16 @@ function catPagoAjustesEventos(cont) {
     if (!Number.isInteger(plazo) || plazo < 1 || plazo > 90) { av.textContent = 'El plazo mínimo debe ser un número de días entre 1 y 90.'; return; }
     const activo = $('#pp-act').value === '1';
     if (activo && iva === null) { av.textContent = 'Para activar el pago hay que fijar antes el porcentaje de IVA.'; return; }
-    if (activo && !window.confirm('Vas a ofrecer el pago con tarjeta a los particulares. ¿Está Stripe configurado y el IVA validado por tu asesor?')) return;
+    const prov = $('#pp-prov').value;
+    if (activo && prov !== 'redsys') { av.textContent = 'Para activar el pago hay que elegir antes el TPV del banco.'; return; }
+    if (activo && !window.confirm('Vas a ofrecer el pago con tarjeta a los particulares. ¿Está el TPV del banco configurado y probado, y el IVA validado por tu asesor?')) return;
     g.disabled = true;
-    try { await rpc('panel_pago_pedidos_guardar', { p_activo: activo, p_iva_pct: iva, p_plazo_min_dias: plazo }); aviso('Ajustes de pago guardados.'); await catSolicitudes(cont); }
+    try { await rpc('panel_pago_pedidos_proveedor', { p_proveedor: prov }); await rpc('panel_pago_pedidos_guardar', { p_activo: activo, p_iva_pct: iva, p_plazo_min_dias: plazo }); aviso('Ajustes de pago guardados.'); await catSolicitudes(cont); }
     catch (e) { av.textContent = mensajeError(e); g.disabled = false; }
   };
 }
 async function catPagoDecidir(pago, decision) {
-  const { data, error } = await sb.functions.invoke('stripe-decidir-pedido', { body: { pago_id: pago.id, decision } });
+  const { data, error } = await sb.functions.invoke('redsys-decidir-pedido', { body: { pago_id: pago.id, decision } });
   if (error) { let m = 'No se ha podido completar la operación.'; try { const c = error.context && typeof error.context.json === 'function' ? await error.context.json() : null; if (c && typeof c.error === 'string') m = c.error; } catch (e) { /* sin detalle */ } throw new Error(m); }
   return data;
 }
@@ -781,10 +785,11 @@ function catSolVentana(x, cont, pg) {
   const eurP = (c) => (c / 100).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
   const pagoHtml = pg ? `<div class="panel" style="padding:12px 16px;margin:12px 0"><b>Pago del pedido</b> <span class="e ${CAT_PAGO_ET[pg.estado][1]}">${CAT_PAGO_ET[pg.estado][0]}</span>
       <p style="margin:6px 0">${eurP(pg.base_cents)} + ${eurP(pg.iva_cents)} de IVA (${esc(String(pg.iva_pct).replace('.', ','))} %) = <b>${eurP(pg.total_cents)}</b></p>
-      ${pg.alerta ? `<p class="cat-av mal" style="display:block">⚠ Stripe avisa de un ${pg.alerta === 'contracargo' ? 'contracargo' : 'reembolso hecho fuera de la app'}. Revísalo en Stripe antes de decidir.</p>` : ''}
-      ${pg.estado === 'retenido' ? `<p class="suave peq">Retenido el ${esc(fechaHora(pg.retenido_en))}. La retención de una tarjeta caduca sola, normalmente a los 7 días: decide antes. «Cobrar» = la obra es viable. «Liberar» = no se cobra nada al cliente (explícale el motivo en el mensaje).</p>
+      ${pg.alerta ? `<p class="cat-av mal" style="display:block">⚠ Alerta: ${esc(CAT_ALERTA_ET[pg.alerta] || pg.alerta)}. Revísalo en el portal del banco antes de decidir.</p>` : ''}
+      ${pg.proveedor === 'stripe' ? '<p class="suave peq">Este pago se hizo con Stripe, que ya se ha retirado de la app: no se puede cobrar ni liberar desde aquí. Si está retenido, gestiónalo desde el panel de Stripe (la retención caduca sola, normalmente a los 7 días).</p>' : ''}
+      ${pg.estado === 'retenido' && pg.proveedor === 'redsys' ? `<p class="suave peq">Retenido el ${esc(fechaHora(pg.retenido_en))}. La retención de una tarjeta caduca sola, normalmente a los 7 días: decide antes. «Cobrar» = la obra es viable. «Liberar» = no se cobra nada al cliente (explícale el motivo en el mensaje).</p>
         <p style="margin:8px 0 0"><button class="btn primario" id="pg-cobrar">Cobrar ${eurP(pg.total_cents)}</button> <button class="btn mal" id="pg-liberar">Liberar sin cobrar</button></p><div class="cat-av" id="pg-av"></div>` : ''}
-      ${pg.estado === 'cobrado' ? `<p class="suave peq">Cobrado el ${esc(fechaHora(pg.cobrado_en))}. Para devolver dinero, hazlo desde Stripe.</p>` : ''}
+      ${pg.estado === 'cobrado' ? `<p class="suave peq">Cobrado el ${esc(fechaHora(pg.cobrado_en))}. Para devolver dinero, hazlo desde el portal del banco (TPV).</p>` : ''}
       ${pg.estado === 'liberado' ? `<p class="suave peq">Liberado el ${esc(fechaHora(pg.liberado_en))}: no se cobró nada.</p>` : ''}
       ${pg.estado === 'iniciado' ? '<p class="suave peq">El cliente empezó a pagar pero no ha terminado. No hay dinero retenido.</p>' : ''}</div>` : '';
   abrirVentana(`<h2>Solicitud de ${esc(x.persona || 'cliente')}</h2>${donde}${lin}${pagoHtml}
@@ -796,7 +801,7 @@ function catSolVentana(x, cont, pg) {
     <div class="cat-av" id="sol-av"></div>
     <p style="margin:12px 0 0"><button class="btn primario" id="sol-guardar">Guardar</button> <button class="btn" id="sol-cerrar">Cerrar</button></p>`);
   $('#sol-cerrar').onclick = cerrarVentana;
-  if (pg && pg.estado === 'retenido') {
+  if (pg && pg.estado === 'retenido' && pg.proveedor === 'redsys') {
     const decidir = (decision) => async (ev) => {
       const pregunta = decision === 'cobrar' ? `¿Cobrar ${eurP(pg.total_cents)} al cliente? Confirmas que la obra es viable.` : '¿Liberar la retención? No se cobrará nada al cliente.';
       if (!window.confirm(pregunta)) return;

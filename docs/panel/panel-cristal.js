@@ -94,7 +94,7 @@
       kpi('#/empresas?f=pendiente', 'emp', r.cuentas_pendientes || 0, 'Cuentas por verificar')
     ];
     if (m) {
-      tarjetas.push(kpi('#/pagos?t=curso', 'lock', eurosC(m.retenido_cents), 'Pagos retenidos', 'en Stripe, pendiente de liberar'));
+      tarjetas.push(kpi('#/pagos?t=curso', 'lock', eurosC(m.retenido_cents), 'Pagos retenidos', 'pendiente de liberar'));
       tarjetas.push(kpi('#/pagos?t=aprobar', 'ok', m.por_aprobar_n || 0, 'Pagos por aprobar', 'esperando tu visto bueno', (m.por_aprobar_n || 0) > 0));
       tarjetas.push(kpi('#/pagos?t=cerrados', 'eur', eurosC(m.comision_cobrada_cents), 'Comisión cobrada', 'prevista: ' + eurosC(m.comision_prevista_cents)));
     }

@@ -16,3 +16,7 @@ enabled = true
 
 [functions.enviar-correos]
 verify_jwt = false
+
+# El banco (Redsys) avisa sin sesión de usuario: la firma protege la entrada.
+[functions.redsys-notificacion]
+verify_jwt = false

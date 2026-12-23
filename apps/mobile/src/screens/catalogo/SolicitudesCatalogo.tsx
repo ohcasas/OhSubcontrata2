@@ -1,12 +1,11 @@
-import { useCallback, useState } from 'react';
-import { View, Text, Pressable, ScrollView, ActivityIndicator, RefreshControl, Alert } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { View, Text, Pressable, ScrollView, ActivityIndicator, RefreshControl, Alert, AppState } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { colors } from '../../design-system/tokens';
 import { mensajeDeError } from '../../services/peticiones';
 import { cancelarSolicitud, marcarSolicitudVista, misSolicitudes, type EstadoSolicitud, type SolicitudCatalogo } from '../../services/catalogo';
 import { formatearMoneda } from '../../utils/moneda';
-import { useHojaDePago } from '../../services/stripeNativo';
-import { crearPagoPedido, esPagable, importesConIva, misPagosPedido, usePagoPedidoInfo, type PagoPedido } from '../../services/pagoPedido';
+import { esPagable, importesConIva, iniciarPagoPedido, misPagosPedido, usePagoPedidoInfo, type PagoPedido } from '../../services/pagoPedido';
 import { AZUL_TEXTO, Vidrio } from './cristal';
 
 const ESTADO: Record<EstadoSolicitud, { texto: string; ayuda: string; fondo: string; color: string }> = {
@@ -39,7 +38,6 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
   const [pagando, setPagando] = useState<string | null>(null);
   const [errorPago, setErrorPago] = useState<string | null>(null);
   const info = usePagoPedidoInfo();
-  const abrirHoja = useHojaDePago();
 
   const cargar = useCallback(async () => {
     setError(null);
@@ -60,6 +58,14 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
     }, [cargar]),
   );
 
+  // Al volver de la página del banco (la app estaba en segundo plano) se recarga el estado de los pagos
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (estado) => {
+      if (estado === 'active') cargar();
+    });
+    return () => sub.remove();
+  }, [cargar]);
+
   const abrir = (s: SolicitudCatalogo) => {
     setAbierta(abierta === s.id ? null : s.id);
     if (s.nueva_respuesta) {
@@ -79,8 +85,8 @@ export default function SolicitudesCatalogo({ onCambio }: { onCambio?: () => voi
     setPagando(s.id);
     setErrorPago(null);
     try {
-      const r = await abrirHoja(await crearPagoPedido(s.id));
-      if (!r.ok && r.cancelado !== true) setErrorPago(`No se ha podido completar el pago. No se ha cobrado nada. ${r.error ?? ''}`.trim());
+      await iniciarPagoPedido(s.id);
+      // El pago se completa en la página del banco. Al volver a esta pantalla se recarga el estado.
       await cargar();
     } catch (e) {
       setErrorPago(mensajeDeError(e));

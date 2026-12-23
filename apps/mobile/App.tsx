@@ -13,7 +13,6 @@ import {
 } from '@expo-google-fonts/dm-sans';
 import RootNavigator from './src/navigation/RootNavigator';
 import PantallaCarga from './src/components/PantallaCarga';
-import { StripeRaiz } from './src/services/stripeNativo';
 import { envolverApp } from './src/services/monitorizacion';
 
 // La pantalla de carga nativa (azul liso) se queda puesta hasta que PantallaCarga
@@ -32,15 +31,13 @@ function App() {
   // La app no se pinta hasta que DM Sans está cargada (si no, la primera pantalla
   // parpadearía con la fuente del sistema). Mientras tanto, PantallaCarga cubre todo.
   return (
-    <StripeRaiz>
-      <SafeAreaProvider>
-        <View style={{ flex: 1, backgroundColor: '#F4F8FF' }}>
-          <StatusBar barStyle="dark-content" />
-          {fuentesListas && <RootNavigator />}
-          {cargaVisible && <PantallaCarga listo={fuentesListas} onTerminada={() => setCargaVisible(false)} />}
-        </View>
-      </SafeAreaProvider>
-    </StripeRaiz>
+    <SafeAreaProvider>
+      <View style={{ flex: 1, backgroundColor: '#F4F8FF' }}>
+        <StatusBar barStyle="dark-content" />
+        {fuentesListas && <RootNavigator />}
+        {cargaVisible && <PantallaCarga listo={fuentesListas} onTerminada={() => setCargaVisible(false)} />}
+      </View>
+    </SafeAreaProvider>
   );
 }
 

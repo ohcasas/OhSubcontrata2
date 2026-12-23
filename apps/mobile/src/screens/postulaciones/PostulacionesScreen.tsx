@@ -11,7 +11,6 @@ import type { RootStackParamList } from '../../navigation/types';
 import ScreenHeader from '../../components/ScreenHeader';
 import CampanaNotificaciones from '../../components/CampanaNotificaciones';
 import { formatearMoneda } from '../../utils/moneda';
-import PagoObra from '../../components/PagoObra';
 
 type NombreIcono = ComponentProps<typeof Feather>['name'];
 type Estado = 'enviada' | 'en_revision' | 'aceptada' | 'rechazada';
@@ -228,7 +227,6 @@ export default function PostulacionesScreen() {
 
                 {item.estado === 'aceptada' && item.obras !== null && (
                   <View className="mt-3 pt-3 border-t border-border">
-                    <PagoObra obraId={item.obra_id} rol="oficio" obraAdjudicada />
                   </View>
                 )}
 

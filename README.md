@@ -267,7 +267,7 @@ Para probarlo al momento: `select avisar_caducidades();`
 - **Correo de cuenta**: Resend (dominio `ohcasas.es` verificado) como SMTP de Supabase Auth
 - **Push**: Expo Push Service + Firebase Cloud Messaging V1, enviadas desde la base de datos con `pg_net`
 - **Avisos y automatización**: webhooks de base de datos (`disparar_webhook()`) hacia un script de **Google Apps Script** que escribe en una hoja de cálculo y envía correo. Odoo: preparado, sin conectar
-- **Pagos**: Stripe previsto, **no conectado**
+- **Pagos**: Stripe retirado (dic 2026). Pago de pedidos del catálogo preparado para el TPV del Banco Santander (Redsys): ver `docs/pagos/PREPARACION_TPV_SANTANDER.md`
 - **Compilación**: EAS Build, perfiles `development` / `preview` / `production`
 - **Web, legales y panel**: GitHub Pages desde la carpeta `docs/`
 
@@ -643,7 +643,7 @@ OhSubcontrata2/
 │   ├── tailwind.config.js       # escala de color y tipografía: fuente única de estilos
 │   ├── src/
 │   │   ├── design-system/tokens.js
-│   │   ├── constants/           # niveles, enlaces (páginas legales), perfiles, stripe
+│   │   ├── constants/           # niveles, enlaces (páginas legales), perfiles
 │   │   ├── utils/               # plazos, moneda (euros sin Intl), texto (sin tildes), documentoFiscal
 │   │   ├── services/            # supabase, storage, pushNotifications, sesion, catalogoRegistro
 │   │   ├── navigation/          # RootNavigator (decide qué ve cada rol) y las pestañas de cada rol
@@ -662,6 +662,8 @@ OhSubcontrata2/
 ---
 
 ## Suscripciones y Stripe
+
+> **Nota (23 dic 2026):** Stripe se ha retirado del proyecto (SDK, funciones y claves). Lo que sigue es histórico y no está vigente. El pago de pedidos usa ahora el TPV del Banco Santander: `docs/pagos/PREPARACION_TPV_SANTANDER.md`.
 
 Preparado, **no conectado**:
 

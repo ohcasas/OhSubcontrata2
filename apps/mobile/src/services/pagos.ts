@@ -62,14 +62,6 @@ export function resumenPlan(plan: PlanTramo[] | null | undefined): string | null
   return plan.map((t) => `${String(t.pct).replace('.', ',')} %`).join(' · ');
 }
 
-export type CuentaCobro = {
-  activa: boolean;
-  detalles_enviados: boolean;
-};
-
-const CAMPOS = 'id, obra_id, estado, importe_cents, comision_cents, comision_pct, auto_confirma_at, disputa_motivo, created_at, con_tramos';
-
-/** Último pago de una obra que sigue en marcha (o el último en general). */
 export async function pagoDeObra(obraId: string): Promise<Pago | null> {
   const { data, error } = await supabase
     .from('pagos')
@@ -80,23 +72,6 @@ export async function pagoDeObra(obraId: string): Promise<Pago | null> {
   if (error) throw new Error(error.message);
   const fila = (data as Pago[] | null)?.[0] ?? null;
   return fila;
-}
-
-/** Resultado de iniciar el pago: o hay secreto para la hoja de pago, o falta firmar el encargo. */
-export type InicioPago =
-  | { requiereFirma: false; pagoId: string; clientSecret: string }
-  | { requiereFirma: true; pagoId: string; contratoId: string };
-
-/** Crea el cobro en Stripe y devuelve el secreto que necesita la hoja de pago.
- *  Si el cliente aún no ha firmado el encargo, devuelve requiereFirma. */
-export async function iniciarPago(obraId: string): Promise<InicioPago> {
-  const { data, error } = await supabase.functions.invoke('stripe-crear-pago', { body: { obra_id: obraId } });
-  if (error) throw new Error(await mensajeFuncion(error));
-  if (data?.error) throw new Error(data.error);
-  if (data?.requiere_firma === true) {
-    return { requiereFirma: true, pagoId: data.pago_id, contratoId: data.contrato_id };
-  }
-  return { requiereFirma: false, pagoId: data.pago_id, clientSecret: data.client_secret };
 }
 
 export type TipoContrato = 'encargo' | 'conformidad';
@@ -168,13 +143,6 @@ export async function clienteConfirmaTramo(tramoId: string): Promise<void> {
 export async function reportarProblema(pagoId: string, motivo: string): Promise<void> {
   const { error } = await supabase.rpc('pago_abrir_disputa', { p_pago_id: pagoId, p_motivo: motivo });
   if (error) throw new Error(error.message);
-}
-
-/** El cliente cancela un pago que todavía no ha pagado (anula también el cobro en Stripe). */
-export async function cancelarPago(pagoId: string): Promise<void> {
-  const { data, error } = await supabase.functions.invoke('stripe-cancelar-pago', { body: { pago_id: pagoId } });
-  if (error) throw new Error(await mensajeFuncion(error));
-  if (data?.error) throw new Error(data.error);
 }
 
 /** Cliente u oficio piden devolver el pago. No mueve dinero: se congela y 3B decide. */
@@ -261,39 +229,6 @@ export async function contratosDePago(pagoId: string): Promise<ContratoFirmado[]
   const { data, error } = await supabase.rpc('contratos_de_pago', { p_pago_id: pagoId });
   if (error) throw new Error(error.message);
   return (data as ContratoFirmado[] | null) ?? [];
-}
-
-/** Cuenta de cobro del oficio: devuelve el enlace de Stripe si falta completar el alta. */
-export async function prepararCuentaCobro(): Promise<{ activa: boolean; url: string | null }> {
-  const { data, error } = await supabase.functions.invoke('stripe-onboarding', { body: {} });
-  if (error) throw new Error(await mensajeFuncion(error));
-  if (data?.error) throw new Error(data.error);
-  return { activa: data.activa === true, url: data.url ?? null };
-}
-
-export async function estadoCuentaCobro(empresaId: string): Promise<CuentaCobro> {
-  const { data } = await supabase
-    .from('stripe_cuentas')
-    .select('transferencias_activas, detalles_enviados')
-    .eq('empresa_id', empresaId)
-    .maybeSingle();
-  return {
-    activa: data?.transferencias_activas === true,
-    detalles_enviados: data?.detalles_enviados === true,
-  };
-}
-
-async function mensajeFuncion(error: unknown): Promise<string> {
-  try {
-    const ctx = (error as { context?: Response }).context;
-    if (ctx) {
-      const cuerpo = await ctx.json();
-      if (cuerpo?.error) return String(cuerpo.error);
-    }
-  } catch {
-    // sin detalle
-  }
-  return (error as { message?: string })?.message ?? 'No se ha podido completar la operación.';
 }
 
 export function formatearCents(cents: number): string {

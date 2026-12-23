@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<meta name="referrer" content="no-referrer" />
+<title>Pago seguro — 3B Conecta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root { --canvas:#F8FAFD; --surface:#FFFFFF; --ink:#0B1F35; --ink-muted:#52657A; --action:#0057FF; --error:#B3261E; --border:#D7E0EB; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: var(--canvas); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif;
+    padding: 24px; padding-top: max(24px, env(safe-area-inset-top, 0px)); padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+  }
+  .tarjeta { max-width: 400px; width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 36px 28px; text-align: center; }
+  .wordmark { font-size: 11px; font-weight: 700; letter-spacing: 2px; color: var(--ink-muted); text-transform: uppercase; margin-bottom: 14px; }
+  h1 { font-size: 22px; font-weight: 700; margin: 0 0 10px; }
+  p { font-size: 15px; color: var(--ink-muted); line-height: 1.5; margin: 0; }
+  .error { color: var(--error); }
+  button { margin-top: 20px; background: var(--action); color: #fff; border: 0; border-radius: 12px; padding: 12px 22px; font: 700 15px 'DM Sans', system-ui, sans-serif; cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="tarjeta">
+    <div class="wordmark">3B Conecta</div>
+    <h1 id="titulo">Te llevamos a la página de tu banco</h1>
+    <p id="texto">Vas a pagar en la página segura del banco. 3B Conecta no ve ni guarda los datos de tu tarjeta.</p>
+    <form id="f" method="POST" hidden>
+      <input type="hidden" name="Ds_SignatureVersion" id="v" />
+      <input type="hidden" name="Ds_MerchantParameters" id="p" />
+      <input type="hidden" name="Ds_Signature" id="s" />
+      <button type="submit">Continuar al pago</button>
+    </form>
+  </div>
+<script>
+// Los datos firmados llegan en el fragmento (#...), que el navegador no envía a ningún servidor. Esta página solo los reenvía
+// al TPV del banco y SOLO a sus dos direcciones oficiales: la dirección nunca sale de la URL.
+(function () {
+  var DESTINOS = {
+    test: 'https://sis-t.redsys.es:25443/sis/realizarPago',
+    produccion: 'https://sis.redsys.es/sis/realizarPago'
+  };
+  var q = new URLSearchParams(location.hash.slice(1));
+  var entorno = q.get('e'), v = q.get('v'), p = q.get('p'), s = q.get('s');
+  var ok = Object.prototype.hasOwnProperty.call(DESTINOS, entorno || '') && v === 'HMAC_SHA256_V1'
+    && p && s && /^[A-Za-z0-9+\/=_-]+$/.test(p) && /^[A-Za-z0-9+\/=_-]+$/.test(s);
+  if (!ok) {
+    document.getElementById('titulo').textContent = 'No se ha podido abrir el pago';
+    document.getElementById('titulo').className = 'error';
+    document.getElementById('texto').textContent = 'El enlace no es válido o ha caducado. Vuelve a la app y pulsa de nuevo en pagar.';
+    return;
+  }
+  var f = document.getElementById('f');
+  f.action = DESTINOS[entorno];
+  document.getElementById('v').value = v;
+  document.getElementById('p').value = p;
+  document.getElementById('s').value = s;
+  history.replaceState(null, '', location.pathname);   // quita los datos de la barra de direcciones
+  f.hidden = false;
+  setTimeout(function () { f.submit(); }, 400);
+})();
+</script>
+</body>
+</html>

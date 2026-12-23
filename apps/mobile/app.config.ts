@@ -1,3 +1,4 @@
+
 import type { ExpoConfig } from 'expo/config';
 
 /**
@@ -42,12 +43,6 @@ const config: ExpoConfig = {
     'expo-secure-store',
     // Aviso de errores (Sentry). Sin DSN no hace nada; ver src/services/monitorizacion.ts
     '@sentry/react-native/expo',
-    // Stripe en iPhone: se resuelve con CocoaPods en lugar de Swift Package Manager (ver el plugin).
-    './plugins/withStripeSinSPM',
-    [
-      '@stripe/stripe-react-native',
-      { merchantIdentifier: 'merchant.es.tresbe.conecta', enableGooglePay: true },
-    ],
     [
       'expo-image-picker',
       {

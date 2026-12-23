@@ -6,7 +6,6 @@ import { usePagosActivos } from '../../services/pagosActivos';
 import { obtenerUrlFirmada } from '../../services/storage';
 import { colors } from '../../design-system/tokens';
 import ScreenHeader from '../../components/ScreenHeader';
-import PagoObra from '../../components/PagoObra';
 import CompararOfertas from '../ofertas/CompararOfertas';
 import { formatearMoneda } from '../../utils/moneda';
 import { ETIQUETA_ESTADO_OBRA, ESTILO_ESTADO_OBRA, ETIQUETA_ESTADO_POSTULACION, fechaCorta } from './estados';
@@ -236,7 +235,6 @@ export default function LicitacionDetalle({ obraId, onVolver }: { obraId: string
           )}
         </View>
 
-        <PagoObra obraId={obraId} rol="cliente" obraAdjudicada={['adjudicada', 'en_curso', 'cerrada'].includes(obra.estado)} />
 
         {/* Postulaciones */}
         <Text className="text-ink text-xs font-sansBold uppercase mb-2" style={{ letterSpacing: 1 }}>

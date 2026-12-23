@@ -1,11 +1,13 @@
 /**
  * Pago del pedido del catálogo (migración 0122).
  *  · El importe lo calcula SIEMPRE el servidor: aquí solo se enseña. La app nunca manda importes.
- *  · El dinero queda retenido en la tarjeta y solo se cobra cuando Administración lo confirma.
+ *  · El dinero queda retenido en la tarjeta (preautorización del TPV del banco) y solo se cobra cuando Administración lo confirma.
+ *  · El pago se hace en la página segura del banco, que se abre en el navegador. La app nunca ve ni guarda datos de tarjeta.
  *  · Lo que se enseña antes de pagar (base + IVA) usa el IVA que Administración fija en el panel.
  * Si algo falla al consultar, el pago simplemente no se ofrece.
  */
 import { useEffect, useState } from 'react';
+import { Linking } from 'react-native';
 import { supabase } from './supabase';
 
 export type PagoPedidoInfo = { disponible: boolean; iva_pct: number | null; plazo_min_dias: number };
@@ -87,9 +89,15 @@ export function esPagable(bajo: number | null, alto: number | null, parcial: boo
   return bajo !== null && alto !== null && !parcial && bajo > 0 && Math.abs(alto - bajo) < 0.005;
 }
 
-/** Pide al servidor el pago del pedido y devuelve el secreto para la hoja de pago de Stripe. */
-export async function crearPagoPedido(solicitudId: string): Promise<string> {
-  const { data, error } = await supabase.functions.invoke('stripe-pagar-pedido', { body: { solicitud_id: solicitudId } });
+/** Página pública que envía los datos firmados al banco. Solo reenvía a las direcciones oficiales del TPV (ver pagar.html). */
+const PAGINA_PAGO = 'https://3bconecta.com/pagar.html';
+
+/**
+ * Pide al servidor el pago del pedido y abre la página segura del banco en el navegador.
+ * Devuelve cuando se ha abierto: el resultado lo notifica el banco al servidor y se ve en «Peticiones».
+ */
+export async function iniciarPagoPedido(solicitudId: string): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('redsys-pagar-pedido', { body: { solicitud_id: solicitudId } });
   if (error) {
     // Los avisos que escribimos nosotros llegan en el cuerpo de la respuesta
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -103,6 +111,19 @@ export async function crearPagoPedido(solicitudId: string): Promise<string> {
     }
     throw new Error(aviso);
   }
-  if (data && typeof data.client_secret === 'string') return data.client_secret;
-  throw new Error('No se ha podido preparar el pago. Inténtalo de nuevo.');
+  if (
+    data === null || typeof data !== 'object' ||
+    typeof data.Ds_MerchantParameters !== 'string' || typeof data.Ds_Signature !== 'string' ||
+    typeof data.Ds_SignatureVersion !== 'string' || (data.entorno !== 'test' && data.entorno !== 'produccion')
+  ) {
+    throw new Error('No se ha podido preparar el pago. Inténtalo de nuevo.');
+  }
+  const trozos = [
+    `e=${encodeURIComponent(data.entorno)}`,
+    `v=${encodeURIComponent(data.Ds_SignatureVersion)}`,
+    `p=${encodeURIComponent(data.Ds_MerchantParameters)}`,
+    `s=${encodeURIComponent(data.Ds_Signature)}`,
+  ];
+  // Los datos van en el fragmento (#): no se envían a ningún servidor al abrir la página
+  await Linking.openURL(`${PAGINA_PAGO}#${trozos.join('&')}`);
 }
