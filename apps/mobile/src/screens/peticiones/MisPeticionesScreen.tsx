@@ -18,10 +18,9 @@ import { colors } from '../../design-system/tokens';
 import ScreenHeader from '../../components/ScreenHeader';
 import BotonDegradado from '../../components/BotonDegradado';
 import { formatearMoneda } from '../../utils/moneda';
-import PaquetesSelector from '../../components/PaquetesSelector';
-import { elegirPaquete } from '../../services/paquetes';
 import { URL_POLITICA_PRIVACIDAD } from '../../constants/enlaces';
 import LicitacionDetalle from '../licitaciones/LicitacionDetalle';
+import SeguimientoObra, { BarraProgreso, pasoDeEstado } from '../../components/SeguimientoObra';
 import { ETIQUETA_ESTADO_OBRA, ESTILO_ESTADO_OBRA, fechaCorta, parsearImporte } from '../licitaciones/estados';
 import {
   crearPeticionConFotos,
@@ -47,7 +46,7 @@ type Vista =
  * primero (en un máximo de 3 días laborables), puede pedir más datos o mandar a un técnico
  * a verla, y solo entonces se publica para que las empresas envíen su oferta.
  */
-export default function MisPeticionesScreen() {
+export default function MisPeticionesScreen({ incrustada = false }: { incrustada?: boolean }) {
   const [vista, setVista] = useState<Vista>({ tipo: 'lista' });
 
   if (vista.tipo === 'nueva') {
@@ -126,7 +125,7 @@ function Lista({ onNueva, onAbrir }: { onNueva: () => void; onAbrir: (p: Peticio
 
   return (
     <View className="flex-1 bg-canvas">
-      <ScreenHeader title="Mis peticiones" subtitle="Lo que necesitas en tu casa" />
+      <ScreenHeader title="Mis peticiones" subtitle="Lo que necesitas en tu casa" azul={incrustada ? 'texto' : true} />
       {cargando ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.action} />
@@ -176,6 +175,12 @@ function Lista({ onNueva, onAbrir }: { onNueva: () => void; onAbrir: (p: Peticio
                       {p.referencia}
                       {p.ubicacion !== null ? ` · ${p.ubicacion}` : ''}
                     </Text>
+                    {pasoDeEstado(p.estado) !== null && (
+                      <View className="mt-3">
+                        <BarraProgreso paso={pasoDeEstado(p.estado) ?? 0} />
+                        <Text className="text-inkMuted text-[11px] mt-1">Paso {(pasoDeEstado(p.estado) ?? 0) + 1} de 6</Text>
+                      </View>
+                    )}
                     {linea !== null && (
                       <View className={`mt-2 pt-2 border-t border-border flex-row items-start gap-1.5`}>
                         <Feather
@@ -255,7 +260,7 @@ function PeticionEnRevision({ peticion, onVolver }: { peticion: Peticion; onVolv
 
   return (
     <View className="flex-1 bg-canvas">
-      <ScreenHeader title={peticion.referencia} subtitle="Tu petición" />
+      <ScreenHeader title={peticion.referencia} subtitle="Tu petición" azul />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <Pressable onPress={onVolver} className="flex-row items-center gap-1.5 mb-3" hitSlop={8}>
           <Feather name="arrow-left" size={16} color={colors.action} />
@@ -295,6 +300,16 @@ function PeticionEnRevision({ peticion, onVolver }: { peticion: Peticion; onVolv
             </View>
           )}
         </View>
+
+        {pasoDeEstado(peticion.estado) !== null && (
+          <View className="bg-white/90 rounded-2xl border border-white p-4 mb-4">
+            <Text className="text-ink text-[15px] font-sansBold mb-3">Seguimiento</Text>
+            <SeguimientoObra
+              paso={pasoDeEstado(peticion.estado) ?? 1}
+              notaActual={peticion.estado === 'pendiente_info' ? 'Necesitamos más información para continuar.' : linea?.texto ?? null}
+            />
+          </View>
+        )}
 
         {peticion.estado === 'pendiente_info' && (
           <View className="bg-warningTint rounded-2xl p-4">
@@ -388,8 +403,6 @@ function NuevaPeticion({ onCancelar, onEnviada }: { onCancelar: () => void; onEn
   const [dias, setDias] = useState(30);
   const [aceptaContacto, setAceptaContacto] = useState(false);
   const [aceptaVisita, setAceptaVisita] = useState(false);
-  const [paquete, setPaquete] = useState<string | null>(null);
-  const [hayPaquetes, setHayPaquetes] = useState(false);
   const [fotos, setFotos] = useState<FotoElegida[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -431,9 +444,6 @@ function NuevaPeticion({ onCancelar, onEnviada }: { onCancelar: () => void; onEn
         aceptaContacto,
         aceptaVisita,
       }, fotos);
-      if (hayPaquetes && paquete !== null) {
-        try { await elegirPaquete(r.obraId, paquete); } catch { /* la petición ya está enviada: se podrá elegir después */ }
-      }
       onEnviada(!r.fotosAdjuntas);
     } catch (e) {
       setError(mensajeDeError(e));
@@ -468,7 +478,7 @@ function NuevaPeticion({ onCancelar, onEnviada }: { onCancelar: () => void; onEn
 
   return (
     <View className="flex-1 bg-canvas">
-      <ScreenHeader title="Nueva petición" />
+      <ScreenHeader title="Nueva petición" azul />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {error !== null && (
           <View className="bg-errorTint rounded-lg px-3 py-2 mb-3 flex-row items-center gap-2">
@@ -560,8 +570,6 @@ function NuevaPeticion({ onCancelar, onEnviada }: { onCancelar: () => void; onEn
             </Pressable>
           ))}
         </View>
-
-        <PaquetesSelector value={paquete} onChange={setPaquete} onDisponibles={setHayPaquetes} />
 
         <View className="bg-surface border border-border rounded-xl p-3.5 mb-3">
           <View className="flex-row items-start gap-3">

@@ -43,9 +43,18 @@ export function Vidrio({
   );
 }
 
-/** Luz azul suave detrás de la parte de arriba de las pestañas. */
+/** Difuminado azul en la parte de arriba: azul oscuro en la cabecera que se va aclarando hasta el fondo claro. */
 export function FondoLuz() {
-  return <LinearGradient pointerEvents="none" colors={['#CBE4FF', '#F2F7FF']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 320 }} />;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 340, overflow: 'hidden' }}>
+      <LinearGradient
+        colors={['#0A2A8F', '#1951FC', '#6FA8FF', '#C4DEFF', '#F2F7FF']}
+        locations={[0, 0.2, 0.45, 0.72, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={{ position: 'absolute', right: -100, top: 20, width: 240, height: 240, borderRadius: 120, backgroundColor: 'rgba(255,255,255,0.14)' }} />
+    </View>
+  );
 }
 
 /** Bolsa del pedido con el número de partidas. El pedido ya no tiene pestaña propia: se abre desde aquí. */
@@ -76,7 +85,7 @@ export function CabeceraMarca({ conPedido = true }: { conPedido?: boolean }) {
   const insets = useSafeAreaInsets();
   return (
     <View className="px-4 pb-4 flex-row items-center justify-between" style={{ paddingTop: insets.top + 16 }}>
-      <Text className="text-ink text-[13px] font-sansSemiBold uppercase" style={{ letterSpacing: 2.2 }}>
+      <Text className="text-white text-[13px] font-sansSemiBold uppercase" style={{ letterSpacing: 2.2 }}>
         3B CONECTA
       </Text>
       <View className="flex-row items-center gap-2">

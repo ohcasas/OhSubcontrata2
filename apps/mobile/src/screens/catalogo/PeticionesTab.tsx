@@ -5,6 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import MisPeticionesScreen from '../peticiones/MisPeticionesScreen';
 import SolicitudesCatalogo, { hayRespuestasNuevas } from './SolicitudesCatalogo';
 import ObrasPorValorar from '../resenas/ObrasPorValorar';
+import { FondoLuz } from './cristal';
 
 type Parte = 'pedidos' | 'obras';
 
@@ -44,14 +45,15 @@ export default function PeticionesTab() {
 
   return (
     <View className="flex-1 bg-canvas">
-      <SafeAreaView edges={['top']} style={{ backgroundColor: '#F2F7FF' }}>
+      <FondoLuz />
+      <SafeAreaView edges={['top']}>
         <View className="flex-row mx-4 my-2 p-1 rounded-full" style={{ backgroundColor: '#DCEEFF' }}>
           {opcion('pedidos', 'Mis pedidos', nuevas)}
           {opcion('obras', 'Mis peticiones', false)}
         </View>
       </SafeAreaView>
       {parte === 'obras' && <ObrasPorValorar />}
-      <View className="flex-1">{parte === 'pedidos' ? <SolicitudesCatalogo onCambio={comprobar} /> : <MisPeticionesScreen />}</View>
+      <View className="flex-1">{parte === 'pedidos' ? <SolicitudesCatalogo onCambio={comprobar} /> : <MisPeticionesScreen incrustada />}</View>
     </View>
   );
 }

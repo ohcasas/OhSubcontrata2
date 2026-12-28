@@ -15,6 +15,9 @@ import DatosObraForm from './DatosObraForm';
 import NovedadesEntrada from './NovedadesEntrada';
 import FotosForm from './FotosForm';
 import FotoPartida from './FotoPartida';
+import InicioFases from './InicioFases';
+import CheckAnimado from '../../components/CheckAnimado';
+import Entrada from '../../components/Entrada';
 
 const SIN_FOTOS: FotosEnvio = { archivos: [], acepta: false };
 const falloFotos = (f: FotosEnvio): string | null =>
@@ -33,7 +36,9 @@ import {
   type FotosEnvio,
   enviarSolicitudPersonalizada,
   estimarCesta,
+  complementosSugeridos,
   listarPartidas,
+  type ComplementoSugerido,
   listarProveedores,
   type Acabado,
   type CategoriaCatalogo,
@@ -143,6 +148,8 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
   const proveedor = modo === 'proveedor';
   const enCesta = proveedor ? 0 : cesta.length;
   const aRaiz = () => setVista(null);
+  // Lo que se añade yendo desde el pedido (por «Complementos para tu pedido») cuenta como complemento en el desglose
+  const anadirDesdeRaiz = (l: LineaCesta) => anadir(raiz === 'pedido' ? { ...l, complemento: true } : l);
   const irPedido = () => navigation.navigate('Pedido');
   const irProveedor = (id: string) => navigation.navigate('Proveedores', { abrirId: id, t: Date.now() });
   const irBuscar = () => navigation.navigate('Buscar', { foco: true, t: Date.now() });
@@ -187,8 +194,9 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
             enCesta={enCesta}
             onVolver={aRaiz}
             onAbrir={(partida) => setVista({ t: 'detalle', categoria: vista.categoria, partida })}
-            onRapido={anadir}
-            onCesta={irPedido}
+            onRapido={anadirDesdeRaiz}
+            onCesta={raiz === 'pedido' ? aRaiz : irPedido}
+            onOtro={() => setVista(proveedor ? { t: 'contacto', partida: null } : { t: 'otro' })}
           />
         );
       case 'detalle':
@@ -199,7 +207,7 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
             onVolver={() => (vista.categoria !== null ? setVista({ t: 'categoria', categoria: vista.categoria }) : aRaiz())}
             onContactar={() => setVista({ t: 'contacto', partida: vista.partida })}
             onAnadir={(linea) => {
-              anadir(linea);
+              anadirDesdeRaiz(linea);
               if (vista.categoria !== null) setVista({ t: 'categoria', categoria: vista.categoria });
               else aRaiz();
             }}
@@ -231,6 +239,8 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
         onModalidad={cambiarModalidad}
         onCantidad={cambiarCantidad}
         onQuitar={quitar}
+        onAbrirCategoria={(categoria) => setVista({ t: 'categoria', categoria })}
+        onAnadirComplemento={(l) => anadir({ ...l, complemento: true })}
         onVolver={() => navigation.navigate('Inicio')}
         onEnviado={(pagado) => {
           vaciar();
@@ -251,6 +261,9 @@ export function Explorador({ raiz, modo = 'particular' }: { raiz: RaizCatalogo; 
         onOtro={() => setVista({ t: 'otro' })}
       />
     );
+  }
+  if (!proveedor) {
+    return <InicioFases enCesta={enCesta} onBuscar={irBuscar} onCategoria={abrirCategoria} />;
   }
   return (
     <InicioFeed
@@ -984,6 +997,7 @@ function Categoria({
   onAbrir,
   onRapido,
   onCesta,
+  onOtro,
 }: {
   categoria: CategoriaCatalogo;
   proveedor: boolean;
@@ -992,6 +1006,7 @@ function Categoria({
   onAbrir: (p: PartidaCatalogo) => void;
   onRapido: (l: LineaCesta) => void;
   onCesta: () => void;
+  onOtro: () => void;
 }) {
   const [partidas, setPartidas] = useState<PartidaCatalogo[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -1009,34 +1024,99 @@ function Categoria({
   }, [categoria.codigo]);
 
   const { anadida, rapido } = useRapido(onRapido);
+  const { cesta } = useCesta();
+  const enPedido = (id: string) => cesta.some((l) => l.partida_id === id);
 
   return (
     <View className="flex-1 bg-canvas">
-      <ScreenHeader title={categoria.nombre} subtitle="Precio de referencia en España" />
-      <Atras onPress={onVolver} texto="Atrás" />
+      <FondoLuz />
+      <CabeceraMarca conPedido={false} />
+      <Atras onPress={onVolver} texto="Todas las categorías" />
+      <Vidrio className="mx-4 mb-3 p-3.5 flex-row items-center" accessibilityRole="header">
+        <Image source={iconoCatalogo(categoria.codigo, categoria.codigo)} style={{ width: 44, height: 44 }} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no" />
+        <View className="flex-1 pl-3">
+          <Text className="text-ink text-[17px] font-sansBold" numberOfLines={2}>
+            {categoria.nombre}
+          </Text>
+          <Text className="text-ink opacity-75 text-xs mt-0.5">Elige las partidas que necesitas</Text>
+        </View>
+      </Vidrio>
       {cargando ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.action} />
         </View>
       ) : (
         <>
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>
             {error !== null && <CajaError texto={error} />}
             {partidas.length === 0 && error === null ? (
-              <Text className="text-inkMuted text-sm leading-relaxed">
-                Todavía no hay partidas con precio en esta categoría. Puedes contárnoslo en «Otro» y Administración te prepara un presupuesto.
-              </Text>
+              <View className="bg-white rounded-3xl border border-border p-4 items-center" style={SOMBRA}>
+                <Text className="text-ink text-[15px] font-sansBold text-center">Aún no tenemos partidas con precio aquí</Text>
+                <Text className="text-inkMuted text-[13px] text-center mt-1.5 leading-relaxed">
+                  Cuéntanos qué necesitas y Administración te prepara un presupuesto a medida.
+                </Text>
+                <Pressable
+                  onPress={onOtro}
+                  accessibilityRole="button"
+                  className="bg-action rounded-full px-6 py-3 mt-4"
+                  style={SOMBRA}
+                >
+                  <Text className="text-white font-sansBold text-sm">{proveedor ? 'Escribir a 3B Conecta' : 'Pedir presupuesto a medida'}</Text>
+                </Pressable>
+              </View>
             ) : (
-              <View className="gap-3">
-                {partidas.map((p) => (
-                  <FilaPartida key={p.id} p={p} proveedor={proveedor} hecho={anadida === p.id} onAbrir={onAbrir} onRapido={(x) => rapido(x)} />
-                ))}
+              <View className="gap-2.5">
+                {partidas.map((p) => {
+                  const desde = desdePrecio(p);
+                  const o = opcionRapida(p);
+                  const hecho = anadida === p.id || enPedido(p.id);
+                  return (
+                    <Pressable
+                      key={p.id}
+                      onPress={() => onAbrir(p)}
+                      accessibilityRole="button"
+                      accessibilityLabel={p.nombre}
+                      className="bg-white rounded-3xl border border-border p-3 flex-row items-center"
+                      style={SOMBRA}
+                    >
+                      <FotoPartida ruta={p.imagen_path} ancho={72} radio={18} />
+                      <View className="flex-1 px-3">
+                        <Text className="text-ink text-[15px] font-sansBold" numberOfLines={2}>
+                          {p.nombre}
+                        </Text>
+                        {p.descripcion !== '' && (
+                          <Text className="text-inkMuted text-xs mt-0.5" numberOfLines={2}>
+                            {p.descripcion}
+                          </Text>
+                        )}
+                        <Text className="text-sm font-sansSemiBold mt-1" style={{ color: AZUL_TEXTO }}>
+                          {desde !== null ? `Desde ${num(desde)} / ${p.unidad}` : 'Sin precio todavía'}
+                        </Text>
+                      </View>
+                      {!proveedor && o !== null && (
+                        <Pressable
+                          onPress={() => rapido(p)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Añadir ${p.nombre}`}
+                          hitSlop={8}
+                          className={`rounded-full px-4 py-2.5 flex-row items-center gap-1 ${hecho ? 'bg-success' : 'bg-action'}`}
+                        >
+                          <Feather name={hecho ? 'check' : 'plus'} size={15} color={colors.white} />
+                          <Text className="text-white text-[13px] font-sansBold">{hecho ? 'Añadida' : 'Añadir'}</Text>
+                        </Pressable>
+                      )}
+                    </Pressable>
+                  );
+                })}
               </View>
             )}
           </ScrollView>
           {!proveedor && enCesta > 0 && (
             <BarraInferior>
-              <BotonCesta n={enCesta} onPress={onCesta} />
+              <Pressable onPress={onCesta} accessibilityRole="button" className="bg-action rounded-full py-3.5 px-5 flex-row items-center justify-between" style={SOMBRA}>
+                <Text className="text-white font-sansBold text-sm">En tu pedido · {enCesta} partida{enCesta === 1 ? '' : 's'}</Text>
+                <Text className="text-white font-sansBold text-sm">Ver mi pedido</Text>
+              </Pressable>
             </BarraInferior>
           )}
         </>
@@ -1285,6 +1365,8 @@ function Presupuesto({
   onModalidad,
   onCantidad,
   onQuitar,
+  onAbrirCategoria,
+  onAnadirComplemento,
   onVolver,
   onEnviado,
 }: {
@@ -1292,6 +1374,8 @@ function Presupuesto({
   onModalidad: (i: number, m: Modalidad) => void;
   onCantidad: (i: number, n: number) => void;
   onQuitar: (i: number) => void;
+  onAbrirCategoria: (c: CategoriaCatalogo) => void;
+  onAnadirComplemento: (l: LineaCesta) => void;
   onVolver: () => void;
   onEnviado: (pagado: boolean | 'en_curso') => void;
 }) {
@@ -1326,6 +1410,52 @@ function Presupuesto({
   useEffect(() => {
     calcular();
   }, [calcular]);
+
+  // Complementos: se adaptan a las categorías que lleva el pedido (reglas editables desde el panel)
+  const [complementos, setComplementos] = useState<ComplementoSugerido[]>([]);
+  const [anadiendoComp, setAnadiendoComp] = useState<string | null>(null);
+  const claveCategorias = JSON.stringify([...new Set(cesta.map((l) => l.categoria).filter((c): c is string => !!c))].sort());
+  useEffect(() => {
+    let vivo = true;
+    const cats = JSON.parse(claveCategorias) as string[];
+    complementosSugeridos(cats)
+      .then((l) => vivo && setComplementos(l))
+      .catch(() => vivo && setComplementos([]));
+    return () => {
+      vivo = false;
+    };
+  }, [claveCategorias]);
+  const sugeridos = complementos.filter((c) => c.partida_id === null || !cesta.some((l) => l.partida_id === c.partida_id));
+
+  const elegirComplemento = async (c: ComplementoSugerido) => {
+    if (c.partida_id === null) {
+      onAbrirCategoria({ codigo: c.categoria, nombre: c.categoria_nombre, icono: c.icono, es_formulario: false, orden: 0 });
+      return;
+    }
+    setAnadiendoComp(c.categoria);
+    try {
+      const p = (await listarPartidas(c.categoria)).find((x) => x.id === c.partida_id);
+      const o = p !== undefined ? opcionRapida(p) : null;
+      if (p !== undefined && o !== null) onAnadirComplemento(lineaDe(p, o.acabado, o.modalidad, p.cantidad_defecto));
+      else onAbrirCategoria({ codigo: c.categoria, nombre: c.categoria_nombre, icono: c.icono, es_formulario: false, orden: 0 });
+    } catch {
+      onAbrirCategoria({ codigo: c.categoria, nombre: c.categoria_nombre, icono: c.icono, es_formulario: false, orden: 0 });
+    }
+    setAnadiendoComp(null);
+  };
+
+  // Desglose: lo que viene de partidas y lo que viene de complementos (el servidor calcula cada subtotal)
+  const sumar = (comp: boolean): [number, number] => {
+    let b = 0;
+    let a = 0;
+    cesta.forEach((l, i) => {
+      const e = est?.lineas[i];
+      if (!!l.complemento !== comp || e === undefined || e.sin_precio) return;
+      b += e.subtotal_bajo ?? 0;
+      a += e.subtotal_alto ?? 0;
+    });
+    return [b, a];
+  };
 
   const enviar = async () => {
     const fallo = validarDatosObra(obra) ?? falloFotos(fotos);
@@ -1381,7 +1511,16 @@ function Presupuesto({
       <ScreenHeader title="Tu pedido" subtitle="Precio de referencia en España" />
       <Atras onPress={onVolver} texto="Seguir eligiendo" />
       {cesta.length === 0 ? (
-        <Text className="text-inkMuted text-sm px-4">Todavía no has añadido nada. Elige una categoría para empezar.</Text>
+        <Entrada style={{ alignItems: 'center', paddingHorizontal: 28, paddingTop: 40 }}>
+          <Image source={iconoCatalogo('materiales_construccion', 'materiales_construccion')} style={{ width: 130, height: 130 }} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no" />
+          <Text className="text-ink text-[22px] font-sansBold text-center mt-3">Tu pedido está vacío</Text>
+          <Text className="text-inkMuted text-[15px] text-center mt-2" style={{ lineHeight: 22 }}>
+            Elige una categoría y añade las partidas que necesitas. Aquí verás el desglose con los complementos.
+          </Text>
+          <Pressable onPress={onVolver} accessibilityRole="button" className="bg-action rounded-full py-3.5 px-8 mt-5" style={SOMBRA}>
+            <Text className="text-white font-sansBold text-[15px]">Elegir una categoría</Text>
+          </Pressable>
+        </Entrada>
       ) : (
         <>
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
@@ -1396,7 +1535,7 @@ function Presupuesto({
                       <View className="flex-1 px-3">
                         <Text className="text-ink text-[15px] font-sansBold">{l.nombre}</Text>
                         <Text className="text-ink opacity-75 text-xs mt-0.5">
-                          {formatoCantidad(l.cantidad)} {l.unidad}
+                          {formatoCantidad(l.cantidad)} {l.unidad} · {ETIQUETA_MODALIDAD[l.modalidad]}
                         </Text>
                         <Text className="text-sm font-sansBold mt-1" style={{ color: AZUL_TEXTO }}>
                           {e === undefined ? 'Calculando…' : e.sin_precio ? 'Sin precio: lo revisa Administración' : rango(e.subtotal_bajo ?? 0, e.subtotal_alto ?? 0)}
@@ -1434,6 +1573,82 @@ function Presupuesto({
                 );
               })}
             </View>
+            {sugeridos.length > 0 && (
+              <View className="mt-5">
+                <Text className="text-ink text-[17px] font-sansBold">Complementos para tu pedido</Text>
+                <Text className="text-inkMuted text-[13px] mt-0.5 mb-3">Según lo que has añadido, esto te puede hacer falta.</Text>
+                <View className="gap-2.5">
+                  {sugeridos.map((c) => (
+                    <View key={`${c.categoria}-${c.partida_id ?? ''}`} className="bg-white rounded-3xl border border-border p-3 flex-row items-center" style={SOMBRA}>
+                      <Image source={iconoCatalogo(c.categoria, c.categoria)} style={{ width: 44, height: 44 }} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no" />
+                      <View className="flex-1 px-3">
+                        <Text className="text-ink text-[14.5px] font-sansBold" numberOfLines={2}>
+                          {c.categoria_nombre}
+                        </Text>
+                        <Text className="text-inkMuted text-xs mt-0.5" numberOfLines={2}>
+                          {c.motivo}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => elegirComplemento(c)}
+                        disabled={anadiendoComp !== null}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${c.partida_id === null ? 'Ver' : 'Añadir'} ${c.categoria_nombre}`}
+                        className="bg-actionTint rounded-full px-4 py-2.5"
+                      >
+                        {anadiendoComp === c.categoria ? (
+                          <ActivityIndicator color={colors.action} />
+                        ) : (
+                          <Text className="text-[13px] font-sansBold" style={{ color: AZUL_TEXTO }}>
+                            {c.partida_id === null ? 'Ver' : 'Añadir'}
+                          </Text>
+                        )}
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+            {est !== null && (
+              <View className="mt-5 rounded-3xl p-4" style={{ backgroundColor: '#102A46' }}>
+                <Text className="text-white text-[17px] font-sansBold mb-2.5">Desglose</Text>
+                {(() => {
+                  const [pb, pa] = sumar(false);
+                  const [cb, ca] = sumar(true);
+                  const fila = (t: string, v: string, fuerte = false) => (
+                    <View className="flex-row justify-between py-1.5">
+                      <Text className={`text-[13.5px] ${fuerte ? 'font-sansBold' : ''}`} style={{ color: fuerte ? '#FFFFFF' : '#CBE4FF' }}>
+                        {t}
+                      </Text>
+                      <Text className={`text-[13.5px] ${fuerte ? 'font-sansBold' : 'font-sansSemiBold'}`} style={{ color: '#FFFFFF' }}>
+                        {v}
+                      </Text>
+                    </View>
+                  );
+                  return (
+                    <>
+                      {fila('Partidas', rango(pb, pa))}
+                      {cesta.some((l) => l.complemento) && fila('Complementos', rango(cb, ca))}
+                      <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.2)', marginVertical: 6 }} />
+                      {importes !== null && info.iva_pct !== null ? (
+                        <>
+                          {fila('Base', formatearMoneda(importes.base))}
+                          {fila(`IVA (${String(info.iva_pct).replace('.', ',')} %)`, formatearMoneda(importes.iva))}
+                          {fila('Total con IVA', formatearMoneda(importes.total), true)}
+                        </>
+                      ) : (
+                        <>
+                          {fila('Total estimado', rango(est.total_bajo, est.total_alto), true)}
+                          <Text className="text-[12px] mt-1" style={{ color: '#CBE4FF' }}>
+                            IVA a confirmar{est.parcial ? ' · hay partidas sin precio' : ''}
+                          </Text>
+                        </>
+                      )}
+                    </>
+                  );
+                })()}
+              </View>
+            )}
             <DatosObraForm valor={obra} onCambio={setObra} />
             <FotosForm valor={fotos} onCambio={setFotos} />
             <View className="bg-actionTint rounded-2xl p-3 mt-4 flex-row gap-2 items-start">
@@ -1604,10 +1819,8 @@ function Enviado({ onVolver, pagado }: { onVolver: () => void; pagado: boolean |
     <View className="flex-1 bg-canvas">
       <ScreenHeader title={pagado === 'en_curso' ? 'Completa el pago' : pagado ? 'Pago retenido' : 'Petición enviada'} />
       <View className="flex-1 px-4 pt-6 items-center">
-        <View className="bg-actionTint rounded-full items-center justify-center" style={{ width: 72, height: 72 }}>
-          <Feather name="check" size={36} color={colors.action} />
-        </View>
-        <Text className="text-ink text-lg font-sansBold mt-4 text-center">{pagado === true ? 'Hemos recibido tu petición y tu pago' : 'Hemos recibido tu petición'}</Text>
+        <CheckAnimado size={96} />
+        <Text className="text-ink text-[22px] font-sansBold mt-5 text-center">{pagado === true ? 'Hemos recibido tu petición y tu pago' : 'Hemos recibido tu petición'}</Text>
         <Text className="text-inkMuted text-sm mt-2 text-center leading-relaxed">
           {pagado === 'en_curso'
             ? 'Hemos abierto la página segura de tu banco para que completes el pago. Si la cierras sin pagar, no se te cobra nada y puedes pagar más tarde desde Peticiones. Cuando el banco confirme el pago, el importe queda retenido en tu tarjeta (no se cobra): Administración revisará tu pedido y, solo si la obra es viable, lo cobrará; si no lo es, se libera. Verás el estado en Peticiones.'

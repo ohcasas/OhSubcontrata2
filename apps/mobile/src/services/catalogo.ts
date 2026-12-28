@@ -62,6 +62,8 @@ export type LineaCesta = {
   icono?: string | null;
   imagen?: string | null;
   categoria?: string;
+  /** Se añadió desde «Complementos para tu pedido» (solo para el desglose; no se envía al servidor). */
+  complemento?: boolean;
 };
 
 export type LineaEstimada = {
@@ -118,6 +120,44 @@ export async function listarCategorias(): Promise<CategoriaCatalogo[]> {
     .order('orden', { ascending: true });
   if (error) throw error;
   return (data ?? []) as CategoriaCatalogo[];
+}
+
+/** Categoría de la pantalla de inicio: las 52, agrupadas por fase de obra (migración 0125). */
+export type CategoriaInicio = {
+  codigo: string;
+  nombre: string;
+  icono: string;
+  grupo: string;
+  grupo_orden: number;
+  grupo_numerado: boolean;
+  orden: number;
+  activa: boolean;
+  n_partidas: number;
+};
+
+/** Las 52 categorías con su fase de obra. Las que aún no tienen partidas se enseñan igual (ofrecen pedir presupuesto a medida). */
+export async function listarCategoriasInicio(): Promise<CategoriaInicio[]> {
+  const { data, error } = await supabase.rpc('catalogo_categorias_inicio');
+  if (error) throw error;
+  return (Array.isArray(data) ? data : []) as CategoriaInicio[];
+}
+
+/** Complemento sugerido para el pedido (reglas editables desde el panel, migración 0125). */
+export type ComplementoSugerido = {
+  categoria: string;
+  categoria_nombre: string;
+  icono: string;
+  /** Si viene, se añade esa partida directamente; si no, se abre la categoría para elegir. */
+  partida_id: string | null;
+  motivo: string;
+  origen: string;
+};
+
+export async function complementosSugeridos(categorias: string[]): Promise<ComplementoSugerido[]> {
+  if (categorias.length === 0) return [];
+  const { data, error } = await supabase.rpc('catalogo_complementos_sugeridos', { p_categorias: categorias });
+  if (error) throw error;
+  return (Array.isArray(data) ? data : []) as ComplementoSugerido[];
 }
 
 export async function listarPartidas(categoria: string): Promise<PartidaCatalogo[]> {
