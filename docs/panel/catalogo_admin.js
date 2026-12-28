@@ -156,7 +156,7 @@ function catKpis() {
 
 function catTabs() {
   const C = window.__cat;
-  $('#cat-tabs').innerHTML = [['partidas', 'Partidas'], ['cuadricula', 'Cuadrícula de precios'], ['solicitudes', 'Solicitudes' + (C.solNuevas ? ` (${C.solNuevas})` : '')], ['proveedores', 'Proveedores' + (C.provNuevos ? ` (${C.provNuevos})` : '')], ['consultas', 'Consultas de proveedores' + (C.nuevas ? ` (${C.nuevas})` : '')]]
+  $('#cat-tabs').innerHTML = [['partidas', 'Partidas'], ['cuadricula', 'Cuadrícula de precios'], ['categorias', 'Categorías'], ['complementos', 'Complementos'], ['solicitudes', 'Solicitudes' + (C.solNuevas ? ` (${C.solNuevas})` : '')], ['proveedores', 'Proveedores' + (C.provNuevos ? ` (${C.provNuevos})` : '')], ['consultas', 'Consultas de proveedores' + (C.nuevas ? ` (${C.nuevas})` : '')]]
     .map((t) => `<button class="${C.vista === t[0] ? 'activa' : ''}" data-catv="${t[0]}">${t[1]}</button>`).join('');
   $('#cat-tabs').onclick = (ev) => { const b = ev.target.closest('[data-catv]'); if (!b || !catSalir()) return; C.vista = b.dataset.catv; catTabs(); catCuerpo(); };
 }
@@ -167,6 +167,8 @@ function catCuerpo() {
   if (C.vista === 'solicitudes') return catSolicitudes($('#cat-cuerpo'));
   if (C.vista === 'proveedores') return catProveedores();
   if (C.vista === 'cuadricula') return catCuadricula();
+  if (C.vista === 'categorias') return catCategorias();
+  if (C.vista === 'complementos') return catComplementos();
   catPartidas();
 }
 
@@ -842,4 +844,64 @@ async function catConsultas(cont) {
   ], l, 'Todavía no hay consultas.');
   cont.onclick = async (ev) => { const b = ev.target.closest('[data-cons]'); if (!b) return; b.disabled = true;
     try { await rpc('panel_cat_contacto_atender', { p_id: b.dataset.cons }); aviso('Marcada como atendida.'); await catConsultas(cont); } catch (e) { aviso(mensajeError(e), true); b.disabled = false; } };
+}
+
+// ====================== pestaña «Categorías» (las 52, por fases de obra) ======================
+async function catCategorias() {
+  const C = window.__cat; const cu = $('#cat-cuerpo');
+  cu.innerHTML = '<p class="suave">Cargando categorías…</p>';
+  let cs;
+  try { const r = await sb.from('catalogo_categorias').select('codigo, nombre, activa, grupo, grupo_orden, orden').not('grupo', 'is', null).order('grupo_orden').order('orden'); if (r.error) throw r.error; cs = r.data || []; }
+  catch (e) { cu.innerHTML = `<div class="panel" style="padding:14px 18px">Esta pestaña necesita la migración 0125 en Supabase. <span class="suave">(${esc(mensajeError(e))})</span></div>`; return; }
+  const pub = (c) => C.partidas.filter((p) => p.categoria === c && p.activa).length;
+  cu.innerHTML = `<p class="suave">Las 52 categorías se ven siempre en la app, por fases de obra. Una categoría <b>activa</b> enseña sus partidas publicadas; una inactiva (o sin partidas) ofrece al cliente «pedir presupuesto a medida». Activa una categoría cuando tenga partidas publicadas.</p>
+    <div class="tabla-caja"><table class="t"><thead><tr><th>Fase</th><th>Categoría</th><th>Partidas publicadas</th><th>Estado</th><th></th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.grupo)}</td><td>${esc(c.nombre)}</td><td>${pub(c.codigo)}</td>
+      <td><span class="e ${c.activa ? 'ok' : 'mal'}">${c.activa ? 'Activa' : 'Inactiva'}</span></td><td><button class="btn peq" data-cc="${esc(c.codigo)}|${c.activa ? '0' : '1'}">${c.activa ? 'Desactivar' : 'Activar'}</button></td></tr>`).join('')}</tbody></table></div>`;
+  cu.onclick = async (ev) => {
+    const b = ev.target.closest('[data-cc]'); if (!b) return; const [cod, v] = b.dataset.cc.split('|'); b.disabled = true;
+    if (v === '1' && pub(cod) === 0 && !window.confirm('Esta categoría no tiene partidas publicadas: el cliente verá «pedir presupuesto a medida». ¿Activarla igualmente?')) { b.disabled = false; return; }
+    try { const r = await sb.from('catalogo_categorias').update({ activa: v === '1' }).eq('codigo', cod); if (r.error) throw r.error; aviso(v === '1' ? 'Categoría activada.' : 'Categoría desactivada.'); catCategorias(); }
+    catch (e) { aviso(mensajeError(e), true); b.disabled = false; }
+  };
+}
+
+// ====================== pestaña «Complementos» (qué se sugiere según lo que añade el cliente) ======================
+async function catComplementos() {
+  const C = window.__cat; const cu = $('#cat-cuerpo');
+  cu.innerHTML = '<p class="suave">Cargando complementos…</p>';
+  let reglas, cs;
+  try {
+    reglas = await rpc('panel_cat_complementos');
+    const r = await sb.from('catalogo_categorias').select('codigo, nombre, grupo_orden, orden').not('grupo', 'is', null).order('grupo_orden').order('orden'); if (r.error) throw r.error; cs = r.data || [];
+  } catch (e) { cu.innerHTML = `<div class="panel" style="padding:14px 18px">Esta pestaña necesita la migración 0125 en Supabase. <span class="suave">(${esc(mensajeError(e))})</span></div>`; return; }
+  const opts = (sel) => cs.map((c) => `<option value="${esc(c.codigo)}" ${c.codigo === sel ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('');
+  const porOrigen = {}; reglas.forEach((x) => { (porOrigen[x.categoria_origen] = porOrigen[x.categoria_origen] || []).push(x); });
+  cu.innerHTML = `<p class="suave">Cuando el pedido del cliente lleva partidas de la categoría <b>de origen</b>, la app le sugiere el <b>complemento</b> (por ejemplo, si lleva Sanitarios, sugerimos Residuos y Limpieza de obra). Si eliges una partida concreta se añade directamente; si no, se abre la categoría para que elija. Son solo sugerencias: el cliente decide.</p>
+    <div class="panel" style="padding:12px 14px;margin:10px 0"><b>Nueva regla</b>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px">
+        <label class="suave peq">Si el pedido lleva…<select id="cx-o">${opts('')}</select></label>
+        <label class="suave peq">…sugerir<select id="cx-c">${opts('')}</select></label>
+        <label class="suave peq">Partida concreta (opcional)<select id="cx-p"><option value="">Que elija el cliente</option></select></label>
+        <label class="suave peq">Motivo que verá el cliente<input id="cx-m" maxlength="90" placeholder="Para retirar los sanitarios antiguos"></label>
+        <label class="suave peq">Orden<input id="cx-n" type="number" value="1" min="0" style="width:80px"></label></div>
+      <button class="btn primario" id="cx-add" style="margin-top:10px">Añadir regla</button></div>
+    ${Object.keys(porOrigen).length ? Object.keys(porOrigen).map((o) => `<div class="tabla-caja" style="margin-bottom:10px"><table class="t"><thead><tr><th colspan="5">Si el pedido lleva ${esc(porOrigen[o][0].origen_nombre)}</th></tr></thead><tbody>${porOrigen[o].map((x) => `<tr><td>${esc(x.complemento_nombre)}${x.partida_nombre ? ` <span class="suave">· ${esc(x.partida_nombre)}</span>` : ''}</td><td class="suave">${esc(x.motivo)}</td><td><span class="e ${x.activa ? 'ok' : 'mal'}">${x.activa ? 'Activa' : 'Apagada'}</span></td>
+      <td style="white-space:nowrap"><button class="btn peq" data-cxt="${esc(x.id)}|${x.activa ? '0' : '1'}">${x.activa ? 'Apagar' : 'Encender'}</button> <button class="btn peq" data-cxd="${esc(x.id)}">Borrar</button></td></tr>`).join('')}</tbody></table></div>`).join('') : '<p class="suave">Todavía no hay reglas.</p>'}`;
+  const pintarPartidas = () => { const cod = $('#cx-c').value; $('#cx-p').innerHTML = '<option value="">Que elija el cliente</option>' + C.partidas.filter((p) => p.categoria === cod && p.activa).map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join(''); };
+  $('#cx-c').onchange = pintarPartidas; pintarPartidas();
+  $('#cx-add').onclick = async () => {
+    const o = $('#cx-o').value, c = $('#cx-c').value, m = $('#cx-m').value.trim();
+    if (o === c) { aviso('El origen y el complemento tienen que ser distintos.', true); return; }
+    if (m.length < 3) { aviso('Escribe el motivo que verá el cliente.', true); return; }
+    try { await rpc('panel_cat_complemento_guardar', { p_id: null, p_origen: o, p_complemento: c, p_partida: $('#cx-p').value || null, p_motivo: m, p_orden: Number($('#cx-n').value) || 0, p_activa: true }); aviso('Regla añadida.'); catComplementos(); }
+    catch (e) { aviso(/unique|duplicate|uq_/i.test(String(mensajeError(e))) ? 'Esa regla ya existe.' : mensajeError(e), true); }
+  };
+  cu.onclick = async (ev) => {
+    const t = ev.target.closest('[data-cxt]'), d = ev.target.closest('[data-cxd]');
+    try {
+      if (t) { const [id, v] = t.dataset.cxt.split('|'); const x = reglas.find((r) => r.id === id);
+        await rpc('panel_cat_complemento_guardar', { p_id: id, p_origen: x.categoria_origen, p_complemento: x.categoria_complemento, p_partida: x.partida_id, p_motivo: x.motivo, p_orden: x.orden, p_activa: v === '1' }); catComplementos(); }
+      else if (d) { if (!window.confirm('¿Borrar esta regla?')) return; await rpc('panel_cat_complemento_borrar', { p_id: d.dataset.cxd }); aviso('Regla borrada.'); catComplementos(); }
+    } catch (e) { aviso(mensajeError(e), true); }
+  };
 }
