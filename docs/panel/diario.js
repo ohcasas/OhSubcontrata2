@@ -38,6 +38,41 @@ const DI_SECCIONES = [
   ['auditoria', 'Registro de auditoría', [['Acción', (x) => diTxt(x.accion)], ['Veces', (x) => x.veces]]],
 ];
 
+// Repositorio del que se leen los commits del día (lo que se ha subido a GitHub = el trabajo hecho en la app)
+const DI_REPO = 'ohcasas/OhSubcontrata2';
+// Instante UTC en que empieza el día `dia` (AAAA-MM-DD) en hora de Madrid
+function diInicioMadrid(dia) {
+  const [a, m, d] = dia.split('-').map(Number);
+  const desfase = (t) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Madrid', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' })
+      .formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - t;
+  };
+  let t = Date.UTC(a, m - 1, d);
+  t -= desfase(t);
+  t = Date.UTC(a, m - 1, d) - desfase(t);
+  return t;
+}
+// Commits de ese día: [{hora, texto}]. Si GitHub no responde (repositorio privado, sin conexión…) devuelve ok:false y el diario sale igual.
+async function diCommits(dia) {
+  try {
+    const desde = diInicioMadrid(dia), hasta = diInicioMadrid(diSuma(dia, 1));
+    const url = `https://api.github.com/repos/${DI_REPO}/commits?sha=main&per_page=100&since=${new Date(desde).toISOString()}&until=${new Date(hasta).toISOString()}`;
+    const r = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!r.ok) return { ok: false, lista: [], motivo: r.status };
+    const datos = await r.json();
+    const lista = datos.map((c) => ({
+      t: new Date(c.commit.author.date),
+      texto: String(c.commit.message || '').split('\n')[0].trim(),
+    })).filter((c) => c.texto && !/^merge\b/i.test(c.texto))
+      .sort((x, y) => x.t - y.t)
+      .map((c) => ({ hora: c.t.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' }), texto: c.texto }));
+    return { ok: true, lista };
+  } catch (e) {
+    return { ok: false, lista: [], motivo: 'red' };
+  }
+}
+
 (function diarioEstilos() {
   if (document.getElementById('estilos-diario')) return;
   const s = document.createElement('style');
@@ -70,7 +105,7 @@ async function vistaDiario(v) {
   const params = new URLSearchParams((location.hash.split('?')[1]) || '');
   let dia = params.get('d');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dia || '')) dia = diHoy();
-  const datos = await rpc('panel_diario', { p_dia: dia });
+  const [datos, gh] = await Promise.all([rpc('panel_diario', { p_dia: dia }), diCommits(dia)]);
   const S = datos.secciones || {};
   const lista = (k) => Array.isArray(S[k]) ? S[k] : [];
   const noDisp = (k) => S[k] && !Array.isArray(S[k]) && S[k].no_disponible;
@@ -81,7 +116,7 @@ async function vistaDiario(v) {
     ['Altas nuevas', lista('altas').length], ['Peticiones y obras', lista('obras').length], ['Pedidos del catálogo', lista('pedidos').length],
     ['Ofertas recibidas', lista('postulaciones').length], ['Documentos revisados', lista('documentos_revisados').length],
     ['Cuentas revisadas', lista('cuentas').length], ['Cobrado (catálogo)', diEur(cobrado)], ['Mensajes en chats', msg.total],
-    ['Cambios de precios', lista('cambios_precios').length], ['Notas del día', notas.length],
+    ['Cambios de precios', lista('cambios_precios').length], ['Cambios subidos a la app', gh.lista.length],
   ];
 
   const tabla = (cols, filas) => `<div class="tabla-caja"><table class="t"><thead><tr>${cols.map(([h]) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
@@ -89,11 +124,11 @@ async function vistaDiario(v) {
   const secciones = DI_SECCIONES.filter(([k]) => lista(k).length > 0).map(([k, titulo, cols]) =>
     `<section class="di-sec"><h2>${esc(titulo)} <small>(${lista(k).length})</small></h2>${tabla(cols, lista(k))}</section>`).join('');
   const faltan = DI_SECCIONES.filter(([k]) => noDisp(k)).map(([, t]) => t);
-  const todoVacio = !secciones && notas.length === 0 && msg.total === 0;
+  const todoVacio = !secciones && notas.length === 0 && gh.lista.length === 0 && msg.total === 0;
 
   v.innerHTML = `
     <div class="cab no-imprimir"><div><h1>Diario del día</h1>
-      <p class="suave">Todo lo que ha pasado en la app el día elegido, más tus notas de lo que has hecho. Pulsa «Imprimir / Guardar PDF» y en la ventana del navegador elige «Guardar como PDF» (tamaño A4).</p></div></div>
+      <p class="suave">Todo lo que ha pasado en la app el día elegido y el trabajo que has subido a GitHub ese día, sin que tengas que escribir nada. Pulsa «Imprimir / Guardar PDF» y en la ventana del navegador elige «Guardar como PDF» (tamaño A4).</p></div></div>
     <div class="herramientas no-imprimir">
       <a class="btn" href="#/diario?d=${diSuma(dia, -1)}" aria-label="Día anterior">‹ Anterior</a>
       <input type="date" id="di-fecha" value="${esc(dia)}" max="${esc(diHoy())}" style="width:auto">
@@ -101,19 +136,21 @@ async function vistaDiario(v) {
       <a class="btn" href="#/diario?d=${diHoy()}">Hoy</a>
       <button class="btn primario" id="di-imprimir">Imprimir / Guardar PDF</button>
     </div>
-    <div class="panel no-imprimir" style="padding:14px 16px;margin-bottom:14px">
-      <h2>Qué has hecho hoy <span class="suave" style="font-weight:400">(sale en el PDF, al principio)</span></h2>
+    <details class="panel no-imprimir" style="padding:10px 16px;margin-bottom:14px">
+      <summary style="cursor:pointer;font-weight:600">Añadir una nota a mano (opcional)</summary>
+      <p class="suave peq" style="margin:6px 0 0">El trabajo realizado sale solo de lo que subes a GitHub. Usa esto únicamente para algo que no quede registrado (una reunión, una gestión…). No escribas datos personales de clientes.</p>
       <form id="di-form" style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-        <input type="text" id="di-nota" maxlength="600" placeholder="Ej.: Rediseño de la pantalla de inicio de particulares" style="flex:1;min-width:240px" required>
+        <input type="text" id="di-nota" maxlength="600" placeholder="Ej.: Reunión con la asesora" style="flex:1;min-width:240px" required>
         <button class="btn" type="submit">Añadir nota</button></form>
-      <p class="suave peq" style="margin:6px 0 0">Una línea por cosa hecha. No escribas datos personales de clientes.</p>
-    </div>
+    </details>
     <article class="di-hoja" id="di-hoja">
       <header class="di-cab"><div><h1>3B Conecta · Diario del día</h1><div class="suave">Informe interno de Administración</div></div>
         <div class="di-fecha">${esc(diLargo(dia))}</div></header>
       <div class="di-kpis">${kpis.map(([t, n]) => `<div><b>${esc(n)}</b><span>${esc(t)}</span></div>`).join('')}</div>
-      ${notas.length ? `<section class="di-sec"><h2>Trabajo realizado</h2><ul class="di-notas">${notas.map((n) =>
-        `<li>${esc(n.texto)} <span class="suave peq">· ${esc(n.autor)}, ${esc(n.hora)}</span><button class="btn peq mal di-x no-imprimir" data-borrar="${esc(n.id)}" aria-label="Borrar la nota">Borrar</button></li>`).join('')}</ul></section>` : ''}
+      ${(gh.lista.length || notas.length) ? `<section class="di-sec"><h2>Trabajo realizado <small>(${gh.lista.length + notas.length})</small></h2><ul class="di-notas">
+        ${gh.lista.map((c) => `<li>${esc(c.texto)} <span class="suave peq">· ${esc(c.hora)}</span></li>`).join('')}
+        ${notas.map((n) => `<li>${esc(n.texto)} <span class="suave peq">· ${esc(n.hora)} (nota)</span><button class="btn peq mal di-x no-imprimir" data-borrar="${esc(n.id)}" aria-label="Borrar la nota">Borrar</button></li>`).join('')}</ul></section>` : ''}
+      ${!gh.ok ? '<p class="suave peq no-imprimir">No se han podido leer los cambios de GitHub (el repositorio puede ser privado o no hay conexión). El resto del diario sí es completo.</p>' : ''}
       ${secciones}
       ${msg.total > 0 ? `<section class="di-sec"><h2>Mensajes en chats</h2><p>${esc(msg.total)} mensajes en ${esc(msg.conversaciones)} conversaciones${msg.automaticos ? ` (${esc(msg.automaticos)} automáticos de Administración)` : ''}. Por privacidad no se muestra su contenido.</p></section>` : ''}
       ${todoVacio ? '<div class="vacio">No hay actividad registrada este día.</div>' : ''}
