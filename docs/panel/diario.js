@@ -11,7 +11,7 @@ const DI_TXT = {
   retenido: 'Retenido', liberado: 'Liberado', en_disputa: 'En disputa', crear: 'Creado', modificar: 'Modificado', borrar: 'Borrado',
   estimada: 'Estimada', a_medida: 'A medida', catalogo: 'Catálogo',
 };
-const diTxt = (s) => (s === null || s === undefined || s === '') ? '—' : (DI_TXT[s] || String(s).replace(/_/g, ' '));
+const diTxt = (s) => (s === null || s === undefined || s === '') ? '—' : (DI_TXT[s] || String(s).replace(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase()));
 const diEur = (n) => (n === null || n === undefined) ? '—' : Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 const diHoy = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
 const diSuma = (dia, n) => { const [a, m, d] = dia.split('-').map(Number); const x = new Date(Date.UTC(a, m - 1, d + n)); return x.toISOString().slice(0, 10); };
@@ -33,7 +33,6 @@ const DI_SECCIONES = [
   ['pagos_catalogo', 'Pagos de pedidos del catálogo', [['Hora', (x) => x.hora], ['Cliente', (x) => x.quien], ['Estado', (x) => diTxt(x.estado)], ['Importe', (x) => diEur(x.total_eur)], ['Cobrado', (x) => x.cobrado ? 'Sí' : 'No']]],
   ['pagos_obra', 'Pagos de obras', [['Hora', (x) => x.hora], ['Obra', (x) => x.titulo || '—'], ['Estado', (x) => diTxt(x.estado)], ['Importe', (x) => diEur(x.importe_eur)]]],
   ['contratos_firmados', 'Contratos firmados', [['Hora', (x) => x.hora], ['Contrato', (x) => x.titulo || '—'], ['Tipo', (x) => diTxt(x.tipo)]]],
-  ['cambios_precios', 'Cambios en precios, catálogo y comisiones', [['Hora', (x) => x.hora], ['Qué', (x) => diTxt(x.tabla)], ['Acción', (x) => diTxt(x.accion)], ['Lo hizo', (x) => x.quien]]],
   ['actividad', 'Registro de actividad (documentos y cuentas)', [['Acción', (x) => diTxt(x.accion)], ['Veces', (x) => x.veces]]],
   ['auditoria', 'Registro de auditoría', [['Acción', (x) => diTxt(x.accion)], ['Veces', (x) => x.veces]]],
 ];
@@ -80,11 +79,17 @@ async function diCommits(dia) {
   s.textContent = `
     .di-hoja { background:#fff; border:1px solid var(--linea); border-radius:10px; padding:28px 32px; max-width:900px; }
     .di-cab { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; border-bottom:2px solid var(--tinta); padding-bottom:10px; margin-bottom:16px; }
-    .di-cab h1 { font-size:22px; } .di-cab .di-fecha { font-size:15px; font-weight:600; text-transform:capitalize; }
-    .di-kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; margin:0 0 6px; }
+    .di-cab h1 { font-size:22px; } .di-cab .di-fecha { font-size:15px; font-weight:600; }
+    .di-cab .di-fecha::first-letter { text-transform:uppercase; }
+    .di-resumen { background:#F4F7FB; border:1px solid var(--linea); border-left:4px solid var(--azul); border-radius:6px; padding:10px 14px; margin:0 0 4px; }
+    .di-resumen h2 { font-size:15px; margin-bottom:6px; } .di-resumen ul { margin:0; padding-left:18px; } .di-resumen li { margin:4px 0; font-size:13.5px; }
+    table.di-tabla { width:100%; border-collapse:collapse; margin-top:4px; }
+    .di-tabla th { text-align:left; font-weight:600; font-size:12px; color:var(--suave); padding:5px 8px; border-bottom:1px solid var(--linea); background:#F7F8FA; }
+    .di-tabla td { padding:5px 8px; border-bottom:1px solid var(--linea2); vertical-align:top; font-size:12.5px; }
+    .di-tabla td:first-child, .di-tabla th:first-child { white-space:nowrap; width:1%; }
+    .di-kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:8px; margin:10px 0 6px; }
     .di-kpis div { border:1px solid var(--linea); border-radius:8px; padding:8px 10px; } .di-kpis b { display:block; font-size:20px; line-height:1.2; } .di-kpis span { font-size:12px; color:var(--suave); }
     .di-sec { margin-top:18px; } .di-sec h2 { font-size:14.5px; padding-bottom:4px; border-bottom:1px solid var(--linea); margin-bottom:4px; } .di-sec h2 small { color:var(--suave); font-weight:400; }
-    .di-sec table.t th, .di-sec table.t td { padding:5px 8px; font-size:12.5px; }
     .di-notas li { margin:3px 0; } .di-notas .di-x { margin-left:8px; }
     .di-pie { margin-top:22px; padding-top:8px; border-top:1px solid var(--linea); font-size:11.5px; color:var(--suave); }
     @media print {
@@ -95,11 +100,32 @@ async function diCommits(dia) {
       #vista { max-width:none !important; margin:0 !important; padding:0 !important; }
       .di-hoja { border:none !important; padding:0 !important; max-width:none !important; box-shadow:none !important; border-radius:0 !important; }
       .di-sec { break-inside:avoid-page; } .di-sec h2 { break-after:avoid; }
-      .di-sec tr { break-inside:avoid; } .t th { background:#fff !important; }
+      .di-tabla tr { break-inside:avoid; } .di-tabla th { background:#fff !important; } .di-resumen { background:#fff !important; }
       body { font-size:11.5px !important; }
     }`;
   document.head.appendChild(s);
 })();
+
+// Nombres que entiende cualquiera para las tablas de la base de datos
+const DI_TABLAS = {
+  catalogo_categorias: 'Categorías del catálogo', catalogo_partidas: 'Partidas del catálogo', catalogo_precios: 'Precios del catálogo',
+  catalogo_complementos: 'Complementos del pedido', catalogo_partida_acabados: 'Acabados de las partidas', catalogo_proveedores: 'Directorio de proveedores',
+  config_precios: 'Configuración de precios', config_comisiones: 'Comisiones', ajustes_pagos: 'Ajustes de pagos', ajustes_catalogo: 'Ajustes del catálogo',
+};
+const diTabla = (t) => DI_TABLAS[t] || (String(t || 'otro').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()));
+const diPl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+// Junta los cambios repetidos (por ejemplo 52 categorías modificadas a la vez) en una sola línea
+function diAgrupar(cambios) {
+  const m = new Map();
+  cambios.forEach((c) => {
+    const k = [c.tabla, c.accion, c.quien].join('|');
+    const g = m.get(k) || { tabla: c.tabla, accion: c.accion, quien: c.quien, n: 0, desde: c.hora, hasta: c.hora };
+    g.n += 1; if (c.hora < g.desde) g.desde = c.hora; if (c.hora > g.hasta) g.hasta = c.hora;
+    m.set(k, g);
+  });
+  return [...m.values()].sort((a, b) => a.desde.localeCompare(b.desde));
+}
 
 async function vistaDiario(v) {
   const params = new URLSearchParams((location.hash.split('?')[1]) || '');
@@ -111,24 +137,53 @@ async function vistaDiario(v) {
   const noDisp = (k) => S[k] && !Array.isArray(S[k]) && S[k].no_disponible;
   const msg = S.mensajes && !Array.isArray(S.mensajes) && !S.mensajes.no_disponible ? S.mensajes : { total: 0, conversaciones: 0, automaticos: 0 };
   const notas = lista('notas');
+  const cambios = diAgrupar(lista('cambios_precios'));
+  const nCambios = lista('cambios_precios').length;
   const cobrado = lista('pagos_catalogo').filter((p) => p.cobrado).reduce((a, p) => a + Number(p.total_eur || 0), 0);
+
+  // ---- Resumen en frases (se escribe solo, a partir de los datos) ----
+  const frases = [];
+  if (gh.ok) {
+    frases.push(gh.lista.length
+      ? `<b>Desarrollo de la app:</b> se ${gh.lista.length === 1 ? 'ha subido 1 cambio' : `han subido ${gh.lista.length} cambios`} a la aplicación (el detalle está en «Trabajo realizado»).`
+      : '<b>Desarrollo de la app:</b> hoy no se han subido cambios.');
+  }
+  if (nCambios > 0) {
+    const porTabla = new Map(); lista('cambios_precios').forEach((c) => porTabla.set(diTabla(c.tabla), (porTabla.get(diTabla(c.tabla)) || 0) + 1));
+    frases.push(`<b>Catálogo y precios:</b> se ${nCambios === 1 ? 'ha modificado 1 registro' : `han modificado ${nCambios} registros`} (${[...porTabla].map(([t, n]) => `${n} de «${t}»`).join(', ')}).`);
+  }
+  const uso = [
+    [lista('altas').length, 'alta nueva', 'altas nuevas'], [lista('obras').length, 'petición u obra creada', 'peticiones u obras creadas'],
+    [lista('pedidos').length, 'pedido del catálogo', 'pedidos del catálogo'], [lista('postulaciones').length, 'oferta recibida', 'ofertas recibidas'],
+    [lista('documentos_revisados').length, 'documento revisado', 'documentos revisados'], [lista('cuentas').length, 'cuenta revisada', 'cuentas revisadas'],
+    [lista('contratos_firmados').length, 'contrato firmado', 'contratos firmados'], [lista('pagos_catalogo').filter((p) => p.cobrado).length, 'pago cobrado', 'pagos cobrados'],
+    [msg.total, 'mensaje en chats', 'mensajes en chats'],
+  ].filter(([n]) => n > 0);
+  frases.push(uso.length
+    ? `<b>Actividad de usuarios:</b> ${uso.map(([n, a, b]) => diPl(n, a, b)).join(', ')}${cobrado > 0 ? ` (cobrado: ${diEur(cobrado)})` : ''}.`
+    : '<b>Actividad de usuarios:</b> hoy no ha habido altas, peticiones, pedidos, ofertas ni pagos en la app.');
+  if (notas.length) frases.push(`<b>Notas añadidas a mano:</b> ${notas.length}.`);
+
   const kpis = [
-    ['Altas nuevas', lista('altas').length], ['Peticiones y obras', lista('obras').length], ['Pedidos del catálogo', lista('pedidos').length],
-    ['Ofertas recibidas', lista('postulaciones').length], ['Documentos revisados', lista('documentos_revisados').length],
-    ['Cuentas revisadas', lista('cuentas').length], ['Cobrado (catálogo)', diEur(cobrado)], ['Mensajes en chats', msg.total],
-    ['Cambios de precios', lista('cambios_precios').length], ['Cambios subidos a la app', gh.lista.length],
+    ['Cambios subidos a la app', gh.ok ? gh.lista.length : '—'], ['Registros del catálogo modificados', nCambios], ['Altas nuevas', lista('altas').length],
+    ['Peticiones y obras', lista('obras').length], ['Pedidos del catálogo', lista('pedidos').length], ['Cobrado (catálogo)', diEur(cobrado)],
   ];
 
-  const tabla = (cols, filas) => `<div class="tabla-caja"><table class="t"><thead><tr>${cols.map(([h]) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
-    ${filas.map((f) => `<tr>${cols.map(([, fn]) => `<td>${esc(fn(f))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  const secciones = DI_SECCIONES.filter(([k]) => lista(k).length > 0).map(([k, titulo, cols]) =>
+  const tabla = (cols, filas) => `<table class="di-tabla"><thead><tr>${cols.map(([h]) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
+    ${filas.map((f) => `<tr>${cols.map(([, fn]) => `<td>${esc(fn(f))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const secciones = DI_SECCIONES.filter(([k]) => !['actividad', 'auditoria'].includes(k) && lista(k).length > 0).map(([k, titulo, cols]) =>
     `<section class="di-sec"><h2>${esc(titulo)} <small>(${lista(k).length})</small></h2>${tabla(cols, lista(k))}</section>`).join('');
+  const tecnicos = DI_SECCIONES.filter(([k]) => ['actividad', 'auditoria'].includes(k) && lista(k).length > 0).map(([k, titulo, cols]) =>
+    `<section class="di-sec"><h2>${esc(titulo)}</h2>${tabla(cols, lista(k))}</section>`).join('');
+  const cambiosHtml = cambios.length ? `<section class="di-sec"><h2>Cambios en el catálogo, precios y comisiones <small>(${nCambios} registros)</small></h2>
+    ${tabla([['Hora', (g) => g.desde === g.hasta ? g.desde : `${g.desde}–${g.hasta}`], ['Qué se ha cambiado', (g) => diTabla(g.tabla)], ['Acción', (g) => diTxt(g.accion)],
+      ['Cuántos', (g) => g.n], ['Quién', (g) => g.quien === 'Sistema' ? 'Proceso automático (actualización de la base de datos)' : g.quien]], cambios)}</section>` : '';
   const faltan = DI_SECCIONES.filter(([k]) => noDisp(k)).map(([, t]) => t);
-  const todoVacio = !secciones && notas.length === 0 && gh.lista.length === 0 && msg.total === 0;
+  const trabajo = gh.lista.length + notas.length;
 
   v.innerHTML = `
     <div class="cab no-imprimir"><div><h1>Diario del día</h1>
-      <p class="suave">Todo lo que ha pasado en la app el día elegido y el trabajo que has subido a GitHub ese día, sin que tengas que escribir nada. Pulsa «Imprimir / Guardar PDF» y en la ventana del navegador elige «Guardar como PDF» (tamaño A4).</p></div></div>
+      <p class="suave">Resumen de todo lo que ha pasado en la app el día elegido y del trabajo que has subido a GitHub ese día, sin que tengas que escribir nada. Pulsa «Imprimir / Guardar PDF» y en la ventana del navegador elige «Guardar como PDF» (tamaño A4).</p></div></div>
     <div class="herramientas no-imprimir">
       <a class="btn" href="#/diario?d=${diSuma(dia, -1)}" aria-label="Día anterior">‹ Anterior</a>
       <input type="date" id="di-fecha" value="${esc(dia)}" max="${esc(diHoy())}" style="width:auto">
@@ -146,17 +201,19 @@ async function vistaDiario(v) {
     <article class="di-hoja" id="di-hoja">
       <header class="di-cab"><div><h1>3B Conecta · Diario del día</h1><div class="suave">Informe interno de Administración</div></div>
         <div class="di-fecha">${esc(diLargo(dia))}</div></header>
+      <section class="di-resumen"><h2>Resumen del día</h2><ul>${frases.map((f) => `<li>${f}</li>`).join('')}</ul></section>
       <div class="di-kpis">${kpis.map(([t, n]) => `<div><b>${esc(n)}</b><span>${esc(t)}</span></div>`).join('')}</div>
-      ${(gh.lista.length || notas.length) ? `<section class="di-sec"><h2>Trabajo realizado <small>(${gh.lista.length + notas.length})</small></h2><ul class="di-notas">
+      ${trabajo ? `<section class="di-sec"><h2>Trabajo realizado <small>(${trabajo})</small></h2><ul class="di-notas">
         ${gh.lista.map((c) => `<li>${esc(c.texto)} <span class="suave peq">· ${esc(c.hora)}</span></li>`).join('')}
         ${notas.map((n) => `<li>${esc(n.texto)} <span class="suave peq">· ${esc(n.hora)} (nota)</span><button class="btn peq mal di-x no-imprimir" data-borrar="${esc(n.id)}" aria-label="Borrar la nota">Borrar</button></li>`).join('')}</ul></section>` : ''}
       ${!gh.ok ? '<p class="suave peq no-imprimir">No se han podido leer los cambios de GitHub (el repositorio puede ser privado o no hay conexión). El resto del diario sí es completo.</p>' : ''}
+      ${cambiosHtml}
       ${secciones}
       ${msg.total > 0 ? `<section class="di-sec"><h2>Mensajes en chats</h2><p>${esc(msg.total)} mensajes en ${esc(msg.conversaciones)} conversaciones${msg.automaticos ? ` (${esc(msg.automaticos)} automáticos de Administración)` : ''}. Por privacidad no se muestra su contenido.</p></section>` : ''}
-      ${todoVacio ? '<div class="vacio">No hay actividad registrada este día.</div>' : ''}
+      ${tecnicos}
       ${faltan.length ? `<p class="suave peq no-imprimir">Secciones que esta base de datos no ha podido leer: ${esc(faltan.join(', '))}.</p>` : ''}
-      <footer class="di-pie">Generado el ${esc(new Date(datos.generado).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' }))} por ${esc(datos.por)}.
-        Horas de Madrid. Documento interno: contiene datos personales abreviados, guárdalo y compártelo solo con quien deba verlo.</footer>
+      <footer class="di-pie">Generado el ${esc(new Date(datos.generado).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' }))}. Horas de Madrid.
+        Documento interno: contiene datos personales abreviados, guárdalo y compártelo solo con quien deba verlo.</footer>
     </article>`;
 
   $('#di-fecha').onchange = (e) => { if (e.target.value) location.hash = '#/diario?d=' + e.target.value; };
