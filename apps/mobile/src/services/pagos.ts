@@ -62,6 +62,9 @@ export function resumenPlan(plan: PlanTramo[] | null | undefined): string | null
   return plan.map((t) => `${String(t.pct).replace('.', ',')} %`).join(' · ');
 }
 
+const CAMPOS = 'id, obra_id, estado, importe_cents, comision_cents, comision_pct, auto_confirma_at, disputa_motivo, created_at, con_tramos';
+
+/** Último pago de una obra que sigue en marcha (o el último en general). */
 export async function pagoDeObra(obraId: string): Promise<Pago | null> {
   const { data, error } = await supabase
     .from('pagos')

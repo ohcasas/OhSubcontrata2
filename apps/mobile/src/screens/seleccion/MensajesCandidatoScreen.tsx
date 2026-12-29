@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import ScreenHeader from '../../components/ScreenHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { colors } from '../../design-system/tokens';
@@ -26,10 +27,8 @@ export default function MensajesCandidatoScreen() {
   );
 
   return (
-    <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
-      <View className="px-4 pt-4 pb-2">
-        <Text className="text-ink text-2xl font-sansBold">Mensajes</Text>
-      </View>
+    <View className="flex-1 bg-canvas">
+      <ScreenHeader title="Mensajes" />
       {lista === null ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.action} />

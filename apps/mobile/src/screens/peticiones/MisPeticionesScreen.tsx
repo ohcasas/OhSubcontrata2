@@ -62,7 +62,7 @@ export default function MisPeticionesScreen({ incrustada = false }: { incrustada
     }
     return <PeticionEnRevision peticion={vista.peticion} onVolver={() => setVista({ tipo: 'lista' })} />;
   }
-  return <Lista onNueva={() => setVista({ tipo: 'nueva' })} onAbrir={(p) => setVista({ tipo: 'detalle', peticion: p })} />;
+  return <Lista incrustada={incrustada} onNueva={() => setVista({ tipo: 'nueva' })} onAbrir={(p) => setVista({ tipo: 'detalle', peticion: p })} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -101,7 +101,7 @@ function lineaDeEstado(p: Peticion): { texto: string; aviso: boolean } | null {
   return null;
 }
 
-function Lista({ onNueva, onAbrir }: { onNueva: () => void; onAbrir: (p: Peticion) => void }) {
+function Lista({ onNueva, onAbrir, incrustada }: { onNueva: () => void; onAbrir: (p: Peticion) => void; incrustada: boolean }) {
   const [items, setItems] = useState<Peticion[]>([]);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);

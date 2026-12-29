@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { View, Text, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
+import ScreenHeader from '../../components/ScreenHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
@@ -33,13 +34,8 @@ export default function MiCandidaturaScreen() {
   );
 
   return (
-    <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
-      <View className="px-4 pt-4 pb-2">
-        <Text className="text-ink text-[13px] font-sansSemiBold uppercase" style={{ letterSpacing: 2.2 }}>
-          3B CONECTA
-        </Text>
-        <Text className="text-ink text-2xl font-sansBold mt-1">Mi candidatura</Text>
-      </View>
+    <View className="flex-1 bg-canvas">
+      <ScreenHeader title="Mi candidatura" subtitle="Tu proceso en 3B" />
       {lista === null ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.action} />

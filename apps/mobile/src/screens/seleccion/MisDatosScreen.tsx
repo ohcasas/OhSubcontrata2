@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { View, Text, ScrollView, TextInput, Linking, Share, Alert } from 'react-native';
+import ScreenHeader from '../../components/ScreenHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -106,9 +107,9 @@ export default function MisDatosScreen() {
   const cerrarSesion = () => supabase.auth.signOut();
 
   return (
-    <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
+    <View className="flex-1 bg-canvas">
+      <ScreenHeader title="Mis datos" />
       <ScrollView className="flex-1 px-4" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}>
-        <Text className="text-ink text-2xl font-sansBold pt-4 mb-3">Mis datos</Text>
         {msg !== null && <Aviso texto={msg.texto} tipo={msg.tipo} />}
 
         <Tarjeta>

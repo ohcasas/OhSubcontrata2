@@ -1,51 +1,96 @@
-import { useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { View, Text, ScrollView, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
+import ScreenHeader from '../../components/ScreenHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation, useRoute } from '@react-navigation/native';
-import type { NavigationProp, ParamListBase, RouteProp } from '@react-navigation/native';
-import { supabase } from '../../services/supabase';
-import { Etiqueta, BotonPrimario, BotonSecundario } from './ui';
+import { useNavigation } from '@react-navigation/native';
+import type { NavigationProp, ParamListBase } from '@react-navigation/native';
+import { colors } from '../../design-system/tokens';
+import { listarOfertasPublicas, mensajeDeErrorSeleccion } from '../../services/seleccion';
 import type { OfertaPublica } from '../../services/seleccion';
+import { Aviso, BotonPrimario, Etiqueta, Tarjeta, Vacio } from './ui';
 
-type Params = { EmpleoOferta: { oferta: OfertaPublica } };
-
-/** Detalle de una oferta. Sin sesión invita a crear la cuenta de candidato; con sesión, a postularse. */
-export default function EmpleoOfertaScreen() {
+/**
+ * Ofertas abiertas de «Trabaja con nosotros». Sirve sin sesión (desde el inicio de sesión)
+ * y con sesión (pestaña Ofertas del candidato): solo lee la vista pública de ofertas.
+ */
+export default function EmpleoOfertasScreen() {
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
-  const { params } = useRoute<RouteProp<Params, 'EmpleoOferta'>>();
   const insets = useSafeAreaInsets();
-  const o = params.oferta;
-  const [haySesion, setHaySesion] = useState<boolean | null>(null);
+  const [ofertas, setOfertas] = useState<OfertaPublica[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refrescando, setRefrescando] = useState(false);
+  // Sin sesión (pantalla del inicio de sesión) existe la ruta de registro; con sesión (pestaña del candidato) no.
+  const puedeRegistrarse = navigation.getState()?.routeNames?.includes('RegistroCandidato') ?? false;
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setHaySesion(data.session !== null));
+  const cargar = useCallback(async () => {
+    try {
+      setError(null);
+      setOfertas(await listarOfertasPublicas());
+    } catch (e) {
+      setError(mensajeDeErrorSeleccion(e));
+      setOfertas((o) => o ?? []);
+    }
   }, []);
 
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
   return (
-    <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
-      <ScrollView className="flex-1 px-4" contentContainerStyle={{ paddingBottom: 24 }}>
-        <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" className="self-start py-3">
+    <View className="flex-1 bg-canvas">
+      <ScreenHeader title="Trabaja con nosotros" subtitle="Ofertas abiertas de 3B" />
+      {navigation.canGoBack() && (
+        <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" className="self-start px-4 py-1">
           <Text className="text-action text-sm font-sansSemiBold">‹ Volver</Text>
         </Pressable>
-        <Text className="text-ink text-2xl font-sansBold">{o.titulo}</Text>
-        <View className="flex-row flex-wrap mt-2">
-          {o.ubicacion ? <Etiqueta texto={o.ubicacion} /> : null}
-          {o.modalidad ? <Etiqueta texto={o.modalidad} /> : null}
-          {o.tipo_contrato ? <Etiqueta texto={o.tipo_contrato} /> : null}
+      )}
+      <Text className="text-inkMuted text-sm px-4 pb-2">Para presentar tu candidatura necesitas una cuenta de candidato.</Text>
+      {ofertas === null ? (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color={colors.action} />
         </View>
-        <Text className="text-ink text-base mt-3 leading-6">{o.descripcion}</Text>
-      </ScrollView>
-      <View className="px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
-        {haySesion === true ? (
-          <BotonPrimario texto="Postularme" onPress={() => navigation.navigate('Postular', { oferta: o })} />
-        ) : haySesion === false ? (
-          <>
-            <BotonPrimario texto="Crear cuenta de candidato" onPress={() => navigation.navigate('RegistroCandidato')} />
-            <View className="h-2.5" />
-            <BotonSecundario texto="Ya tengo cuenta · Iniciar sesión" onPress={() => navigation.navigate('Login')} />
-          </>
-        ) : null}
-      </View>
+      ) : (
+        <ScrollView
+          className="flex-1 px-4"
+          contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refrescando}
+              onRefresh={async () => {
+                setRefrescando(true);
+                await cargar();
+                setRefrescando(false);
+              }}
+            />
+          }
+        >
+          {error !== null && <Aviso texto={error} />}
+          {ofertas.length === 0 && error === null && (
+            <Vacio
+              titulo="Ahora mismo no hay ofertas abiertas"
+              texto="Aun así puedes registrarte y dejar tu perfil en la bolsa de empleo: el equipo de selección podrá contactarte cuando surja una oportunidad."
+            />
+          )}
+          {puedeRegistrarse && (
+            <View className="mt-4 mb-2">
+              <BotonPrimario texto="Crear cuenta de candidato" onPress={() => navigation.navigate('RegistroCandidato')} />
+            </View>
+          )}
+          {ofertas.map((o) => (
+            <Tarjeta key={o.id} onPress={() => navigation.navigate('EmpleoOferta', { oferta: o })}>
+              <Text className="text-ink text-base font-sansBold">{o.titulo}</Text>
+              <View className="flex-row flex-wrap mt-1.5">
+                {o.ubicacion ? <Etiqueta texto={o.ubicacion} /> : null}
+                {o.modalidad ? <Etiqueta texto={o.modalidad} /> : null}
+                {o.tipo_contrato ? <Etiqueta texto={o.tipo_contrato} /> : null}
+              </View>
+              <Text className="text-inkMuted text-sm mt-1" numberOfLines={2}>
+                {o.descripcion}
+              </Text>
+            </Tarjeta>
+          ))}
+        </ScrollView>
+      )}
     </View>
   );
 }
