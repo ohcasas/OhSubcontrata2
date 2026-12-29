@@ -436,7 +436,7 @@ export default function PerfilScreen() {
 
   return (
     <View className="flex-1 bg-canvas">
-      {datosHero === null && <ScreenHeader title="Perfil" azul={rol === 'particular'} rightElement={<CampanaNotificaciones />} />}
+      {datosHero === null && <ScreenHeader title="Perfil" rightElement={<CampanaNotificaciones />} />}
 
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}

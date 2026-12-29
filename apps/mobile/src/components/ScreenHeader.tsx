@@ -8,7 +8,7 @@ type Props = {
   title: string;
   subtitle?: string;
   rightElement?: ReactNode;
-  /** true: fondo con el difuminado azul oscuro y texto blanco (pantallas de particulares). 'texto': solo texto blanco, el fondo lo pone la pantalla. */
+  /** true (por defecto): difuminado azul oscuro arriba y texto blanco. 'texto': solo texto blanco, el fondo lo pone la pantalla. false: el fondo claro de antes. */
   azul?: boolean | 'texto';
 };
 
@@ -20,7 +20,7 @@ type Props = {
  * Incluye el padding del área segura superior. La usan todas las pantallas, así
  * que cambiarla aquí cambia la cabecera y el fondo de toda la app.
  */
-export default function ScreenHeader({ title, subtitle, rightElement, azul = false }: Props) {
+export default function ScreenHeader({ title, subtitle, rightElement, azul = true }: Props) {
   const insets = useSafeAreaInsets();
   const blanco = azul !== false;
 
