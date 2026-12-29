@@ -21,6 +21,7 @@ import { formatearMoneda } from '../../utils/moneda';
 import { URL_POLITICA_PRIVACIDAD } from '../../constants/enlaces';
 import LicitacionDetalle from '../licitaciones/LicitacionDetalle';
 import SeguimientoObra, { BarraProgreso, pasoDeEstado } from '../../components/SeguimientoObra';
+import CompartirSeguimiento from '../../components/CompartirSeguimiento';
 import { ETIQUETA_ESTADO_OBRA, ESTILO_ESTADO_OBRA, fechaCorta, parsearImporte } from '../licitaciones/estados';
 import {
   crearPeticionConFotos,
@@ -194,6 +195,7 @@ function Lista({ onNueva, onAbrir, incrustada }: { onNueva: () => void; onAbrir:
                         </Text>
                       </View>
                     )}
+                  <CompartirSeguimiento obraId={p.id} />
                   </Pressable>
                 );
               })}

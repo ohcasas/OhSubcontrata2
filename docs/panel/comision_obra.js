@@ -19,7 +19,7 @@ async function vistaComisionObra(v) {
   const subGeneral = est.comision_subcontrata_general;
   // Qué se cobrará al contratante en una obra: nada si está apagado o es de un particular
   const alContratante = (x) => {
-    if (x.origen === 'particular') return { t: '—', nota: 'Los particulares usan paquetes' };
+    if (x.origen === 'particular') return { t: '—', nota: 'Los particulares no pagan comisión por obra' };
     if (!activa) return { t: 'Apagada', nota: '' };
     const p = (conPropia[x.id] !== null && conPropia[x.id] !== undefined) ? Number(conPropia[x.id]) : pctGeneral;
     return { t: coPct(p), nota: '' };
