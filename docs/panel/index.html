@@ -257,6 +257,7 @@
       <a href="#/empresas" data-nav="empresas"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM8 7V4h8v3"/></svg>Empresas</a>
       <a href="#/trabajadores" data-nav="trabajadores"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Trabajadores</a>
       <div class="grupo-nav">Seguimiento</div>
+      <a href="#/contactos-web" data-nav="contactos-web"><svg viewBox="0 0 24 24"><path d="M3 7l9 6 9-6M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>Contactos web</a>
       <a href="#/diario" data-nav="diario"><svg viewBox="0 0 24 24"><path d="M4 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2zM18 8h2v12h-2M8 9h6M8 13h6"/></svg>Diario del d&iacute;a</a>
       <a href="#/actividad" data-nav="actividad"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Actividad</a>
       <a href="#/metricas" data-nav="metricas"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 15v3M12 9v9M17 5v13"/></svg>Métricas</a>
@@ -293,6 +294,7 @@
 <script src="paquetes.js"></script>
 <script src="plazos.js"></script>
 <script src="diario.js"></script>
+<script src="contactos_web.js"></script>
 <script src="mensajes.js"></script>
 <script src="panel-animaciones.js"></script>
 <script>
@@ -465,6 +467,7 @@ async function enrutar() {
     else if (ruta === 'empresa') await vistaEmpresa(v, id, partes[2]);
     else if (ruta === 'trabajadores') await vistaTrabajadores(v);
     else if (ruta === 'trabajador') await vistaTrabajador(v, id);
+    else if (ruta === 'contactos-web') await vistaContactosWeb(v);
     else if (ruta === 'diario') await vistaDiario(v);
     else if (ruta === 'actividad') await vistaActividad(v);
     else if (ruta === 'ajustes') await vistaRequisitos(v);
