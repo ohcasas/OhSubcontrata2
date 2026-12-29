@@ -31,14 +31,14 @@ export default function ScreenHeader({ title, subtitle, rightElement, azul = tru
           pointerEvents="none"
           colors={['#0A2A8F', '#1951FC', '#6FA8FF', '#C4DEFF', '#F2F7FF']}
           locations={[0, 0.2, 0.45, 0.72, 1]}
-          style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 340, zIndex: -1 }}
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 340 }}
         />
       ) : azul === false ? (
         <LinearGradient
           pointerEvents="none"
           colors={['#BFE0FF', '#D9ECFF', '#EEF5FF', '#F4F8FF']}
           locations={[0, 0.3, 0.65, 1]}
-          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: -2000, zIndex: -1 }}
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: -2000 }}
         />
       ) : null}
       <View className="flex-row items-start justify-between">
