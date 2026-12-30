@@ -32,7 +32,7 @@ export default function CompartirSeguimiento({ obraId }: { obraId: string }) {
     } catch {
       setError('No hemos podido abrir el menú de compartir.');
     } finally {
-      setCargando(false);
+      setCargando(false);   
     }
   }
 
